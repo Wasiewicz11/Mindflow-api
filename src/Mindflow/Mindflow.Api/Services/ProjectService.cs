@@ -9,6 +9,7 @@ namespace Mindflow.Api.Services;
 public class ProjectService(
     IProjectRepository projectRepository,
     ISpaceRepository spaceRepository,
+    IProjectStatusTemplateRepository statusTemplateRepository,
     ICurrentUserService currentUserService,
     ITaskActivityService taskActivityService) : IProjectService
 {
@@ -24,6 +25,9 @@ public class ProjectService(
     {
         var userId = await currentUserService.GetCurrentUserIdAsync();
         await EnsureUserCanAccessSpaceAsync(spaceId, userId);
+        var template = request.StatusTemplateId is Guid templateId
+            ? await GetOwnTemplateAsync(templateId, userId)
+            : await statusTemplateRepository.EnsureDefaultAsync(userId);
 
         var project = new Project
         {
@@ -32,6 +36,7 @@ public class ProjectService(
             Name = request.Name,
             Color = request.Color ?? "#9CA3AF",
             SpaceId = spaceId,
+            StatusTemplateId = template.Id,
             CreatedAt = DateTimeOffset.UtcNow
         };
 
@@ -49,7 +54,7 @@ public class ProjectService(
                       ?? throw new NotFoundException("Project not found.");
         if (request.Name is not null) project.Name = request.Name;
         if (request.Color is not null) project.Color = request.Color;
-        var statusEntry = ApplyStatus(project, request, userId);
+        var statusEntry = await ApplyStatusAsync(project, request, userId);
 
         await projectRepository.SaveAsync(project, statusEntry);
         await taskActivityService.RecordProjectEventAsync(TaskActivityEventType.ProjectUpdated, userId, project);
@@ -68,25 +73,54 @@ public class ProjectService(
         await taskActivityService.RecordProjectEventAsync(TaskActivityEventType.ProjectDeleted, userId, project);
     }
 
-    /// <summary>Returns the status entry for the project log when the status actually changes.</summary>
-    private static ProgressEntry? ApplyStatus(Project project, UpdateProjectRequest request, Guid userId)
+    /// <summary>Moves the project to the requested template and status; returns the log entry when the status name changes.</summary>
+    private async Task<ProgressEntry?> ApplyStatusAsync(Project project, UpdateProjectRequest request, Guid userId)
     {
-        var status = request.ClearStatus ? null : request.Status ?? project.Status;
-        if (status == project.Status) return null;
+        var template = await statusTemplateRepository.GetAsync(project.StatusTemplateId)
+                       ?? throw new NotFoundException("Nie znaleziono szablonu statusów projektu.");
+        var previous = template.Statuses.FirstOrDefault(status => status.Id == project.StatusId);
+        var next = previous;
 
-        project.Status = status;
+        if (request.StatusTemplateId is Guid templateId && templateId != template.Id)
+        {
+            template = await GetOwnTemplateAsync(templateId, userId);
+            next = previous is null ? null : template.Statuses.FirstOrDefault(status => SameName(status.Name, previous.Name));
+        }
+
+        if (request.ClearStatus)
+            next = null;
+        else if (request.StatusId is Guid statusId)
+            next = template.Statuses.FirstOrDefault(status => status.Id == statusId)
+                   ?? throw new BadRequestException("Ten status nie należy do szablonu projektu.");
+
+        project.StatusTemplateId = template.Id;
+        project.StatusId = next?.Id;
+        if (SameName(previous?.Name, next?.Name)) return null;
+
         var now = DateTimeOffset.UtcNow;
         return new ProgressEntry
         {
             Id = Guid.NewGuid(),
             ProjectId = project.Id,
             Kind = ProgressEntryKind.Status,
-            Status = status,
+            StatusName = next?.Name,
+            StatusColor = next?.Color,
             UserId = userId,
             CreatedAt = now,
             UpdatedAt = now
         };
     }
+
+    private async Task<ProjectStatusTemplate> GetOwnTemplateAsync(Guid templateId, Guid userId)
+    {
+        var template = await statusTemplateRepository.GetAsync(templateId);
+        return template is not null && template.UserId == userId
+            ? template
+            : throw new BadRequestException("Wybierz jeden ze swoich szablonów statusów.");
+    }
+
+    private static bool SameName(string? left, string? right) =>
+        string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
     private async Task EnsureUserCanAccessSpaceAsync(Guid spaceId, Guid userId)
     {

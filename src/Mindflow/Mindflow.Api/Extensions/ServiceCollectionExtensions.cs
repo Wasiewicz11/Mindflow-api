@@ -161,6 +161,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ISpaceRepository, SpaceRepository>();
         services.AddScoped<IProjectRepository, ProjectRepository>();
         services.AddScoped<IProjectTagRepository, ProjectTagRepository>();
+        services.AddScoped<IProjectStatusTemplateRepository, ProjectStatusTemplateRepository>();
         services.AddScoped<IProgressEntryRepository, ProgressEntryRepository>();
         services.AddScoped<ITaskRepository, TaskRepository>();
         services.AddScoped<ITaskSubtaskRepository, TaskSubtaskRepository>();
