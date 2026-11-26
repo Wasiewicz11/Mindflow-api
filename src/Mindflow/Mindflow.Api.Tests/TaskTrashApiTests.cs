@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Mindflow.Api.Models;
 using Mindflow.Api.Models.Dtos;
 using Mindflow.Api.Models.Enums;
+using Mindflow.Api.Services;
 using Mindflow.Api.Tests.Infrastructure;
 
 namespace Mindflow.Api.Tests;
@@ -202,6 +204,29 @@ public class TaskTrashApiTests(MindflowApiFactory factory) : IClassFixture<Mindf
         Assert.Equal(90, restored.LoggedMinutes);
         Assert.Equal(new[] { entryId, standaloneId }.Order(), (await GetEntriesAsync(client)).Select(entry => entry.Id).Order());
         Assert.Single((await client.GetFromJsonAsync<List<TaskTimeEntryResponse>>($"/tasks/{task.Id}/time-entries", MindflowApiFactory.Json))!);
+    }
+
+    [LocalDatabaseFact]
+    public async Task Trashed_occurrence_is_neither_generated_again_nor_previewed()
+    {
+        var (client, userId) = await CreateClientAsync();
+        var template = await CreateDailySeriesAsync(client, "Podlać kwiaty", daysBack: 3);
+        var trashed = (await LoadOccurrencesAsync(template.Id))[1];
+        await client.DeleteAsync($"/tasks/{trashed.Id}");
+
+        int created;
+        using (var scope = factory.Services.CreateScope())
+            created = await scope.ServiceProvider.GetRequiredService<ITaskRecurrenceService>().MaterializePastDueForUserAsync(userId);
+        var visible = await GetTasksAsync(client);
+        var today = WarsawToday();
+        var previews = await client.GetFromJsonAsync<List<RecurringTaskPreviewResponse>>(
+            $"/tasks/recurrence-occurrences?from={today.AddDays(-3):yyyy-MM-dd}&to={today.AddDays(1):yyyy-MM-dd}",
+            MindflowApiFactory.Json);
+
+        Assert.Equal(0, created);
+        Assert.Equal(4, (await LoadOccurrencesAsync(template.Id)).Count);
+        Assert.Equal(3, visible.Count(item => item.RecurringTaskId == template.Id));
+        Assert.Equal([today.AddDays(1)], previews!.Select(preview => preview.OccurrenceDate));
     }
 
     private static async Task<List<TaskTimeEntryResponse>> GetEntriesAsync(HttpClient client) =>
