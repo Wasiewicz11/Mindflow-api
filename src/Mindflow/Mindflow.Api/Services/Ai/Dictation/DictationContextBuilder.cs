@@ -20,6 +20,6 @@ public class DictationContextBuilder(IProjectRepository projectRepository, Mindf
             projects.Select(p => new DictationProject(p.Id, p.Name)).ToList());
     }
 
-    private static TimeZoneInfo ResolveZone(string? id) =>
+    internal static TimeZoneInfo ResolveZone(string? id) =>
         !string.IsNullOrWhiteSpace(id) && TimeZoneInfo.TryFindSystemTimeZoneById(id.Trim(), out var zone) ? zone : TimeZoneInfo.Utc;
 }
