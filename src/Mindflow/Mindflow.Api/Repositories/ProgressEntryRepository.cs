@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Mindflow.Api.Data;
 using Mindflow.Api.Models;
+using Mindflow.Api.Models.Enums;
 
 namespace Mindflow.Api.Repositories;
 
@@ -11,6 +12,38 @@ public class ProgressEntryRepository(MindflowDbContext db) : IProgressEntryRepos
 
     public async Task<ProgressEntryRow?> GetRowAsync(Guid id, CancellationToken ct = default) =>
         (await ReadRowsAsync(db.ProgressEntries.AsNoTracking().Where(e => e.Id == id), ct)).SingleOrDefault();
+
+    public async Task<IReadOnlyList<ProjectLatestEntryRow>> GetLatestNotesInSpaceAsync(Guid spaceId, CancellationToken ct = default)
+    {
+        var spaceProjectIds = db.Projects.Where(p => p.SpaceId == spaceId).Select(p => (Guid?)p.Id);
+        var rows = await (
+                from entry in db.ProgressEntries.AsNoTracking()
+                where entry.Kind == ProgressEntryKind.Note
+                from task in db.Tasks.Where(t => t.Id == entry.TaskId).DefaultIfEmpty()
+                let projectId = entry.ProjectId ?? (task == null ? null : task.ProjectId)
+                where spaceProjectIds.Contains(projectId)
+                join author in db.Users on entry.UserId equals author.Id
+                select new
+                {
+                    ProjectId = projectId!.Value,
+                    Entry = entry,
+                    TaskContent = task == null ? null : task.Content,
+                    author.FirstName,
+                    author.Email
+                })
+            .GroupBy(row => row.ProjectId)
+            .Select(group => group
+                .OrderByDescending(row => row.Entry.CreatedAt)
+                .ThenByDescending(row => row.Entry.Id)
+                .First())
+            .ToListAsync(ct);
+
+        return rows
+            .Select(row => new ProjectLatestEntryRow(
+                row.ProjectId,
+                new ProgressEntryRow(row.Entry, row.TaskContent, AuthorName(row.FirstName, row.Email))))
+            .ToList();
+    }
 
     public Task<ProgressEntry?> FindAsync(ProgressLogTarget target, Guid id, CancellationToken ct = default) =>
         Shown(target).FirstOrDefaultAsync(e => e.Id == id, ct);
@@ -62,7 +95,10 @@ public class ProgressEntryRepository(MindflowDbContext db) : IProgressEntryRepos
             .Select(row => new ProgressEntryRow(
                 row.Entry,
                 row.TaskContent,
-                string.IsNullOrWhiteSpace(row.FirstName) ? row.Email : row.FirstName))
+                AuthorName(row.FirstName, row.Email)))
             .ToList();
     }
+
+    private static string AuthorName(string firstName, string email) =>
+        string.IsNullOrWhiteSpace(firstName) ? email : firstName;
 }

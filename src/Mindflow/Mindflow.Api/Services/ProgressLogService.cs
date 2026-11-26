@@ -104,7 +104,7 @@ public class ProgressLogService(
         return normalized;
     }
 
-    private static ProgressEntryResponse ToResponse(ProgressEntryRow row) =>
+    internal static ProgressEntryResponse ToResponse(ProgressEntryRow row) =>
         new(
             row.Entry.Id,
             row.Entry.Kind,
