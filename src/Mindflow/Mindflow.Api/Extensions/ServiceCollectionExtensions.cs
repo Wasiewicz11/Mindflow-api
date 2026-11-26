@@ -161,6 +161,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ISpaceRepository, SpaceRepository>();
         services.AddScoped<IProjectRepository, ProjectRepository>();
         services.AddScoped<IProjectTagRepository, ProjectTagRepository>();
+        services.AddScoped<IProgressEntryRepository, ProgressEntryRepository>();
         services.AddScoped<ITaskRepository, TaskRepository>();
         services.AddScoped<ITaskSubtaskRepository, TaskSubtaskRepository>();
         services.AddScoped<ITaskTimeEntryRepository, TaskTimeEntryRepository>();
@@ -187,6 +188,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ISpaceService, SpaceService>();
         services.AddScoped<IProjectService, ProjectService>();
         services.AddScoped<IProjectTagService, ProjectTagService>();
+        services.AddScoped<IProgressLogService, ProgressLogService>();
         services.AddScoped<ITaskService, TaskService>();
         services.AddScoped<ITaskRecurrenceService, TaskRecurrenceService>();
         services.AddScoped<ITaskSubtaskService, TaskSubtaskService>();
