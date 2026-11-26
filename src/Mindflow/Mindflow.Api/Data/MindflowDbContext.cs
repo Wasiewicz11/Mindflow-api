@@ -13,6 +13,7 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
     public DbSet<SpaceInvitation> SpaceInvitations { get; set; }
     public DbSet<Project> Projects { get; set; }
     public DbSet<ProjectTag> ProjectTags { get; set; }
+    public DbSet<ProgressEntry> ProgressEntries { get; set; }
     public DbSet<TaskItem> Tasks { get; set; }
     public DbSet<TaskRecurrence> TaskRecurrences { get; set; }
     public DbSet<TaskSubtask> TaskSubtasks { get; set; }
@@ -76,6 +77,41 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
 
             entity.HasIndex(t => new { t.ProjectId, t.Name })
                 .IsUnique();
+        });
+
+        modelBuilder.Entity<Project>()
+            .Property(p => p.Status)
+            .HasConversion<string>()
+            .HasMaxLength(16);
+
+        modelBuilder.Entity<ProgressEntry>(entity =>
+        {
+            entity.ToTable("progress_entries", table => table.HasCheckConstraint(
+                "ck_progress_entries_project_or_task",
+                "(project_id IS NULL) <> (task_id IS NULL)"));
+
+            entity.Property(e => e.Kind).HasConversion<string>().HasMaxLength(16);
+            entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+            entity.Property(e => e.Content).HasMaxLength(10000);
+
+            entity.HasOne<Project>()
+                .WithMany()
+                .HasForeignKey(e => e.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<TaskItem>()
+                .WithMany()
+                .HasForeignKey(e => e.TaskId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(e => e.ProjectId);
+            entity.HasIndex(e => e.TaskId);
+            entity.HasIndex(e => e.UserId);
         });
 
         modelBuilder.Entity<TaskItem>(entity =>
