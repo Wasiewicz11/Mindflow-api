@@ -77,6 +77,16 @@ public class TaskTimeEntryRepository(MindflowDbContext db) : ITaskTimeEntryRepos
             .ToDictionaryAsync(item => item.SubtaskId, item => item.DurationMinutes);
     }
 
+    public async Task<IReadOnlyList<ProjectLoggedMinutes>> GetLoggedMinutesInSpaceAsync(Guid spaceId, CancellationToken ct = default) =>
+        await db.Projects
+            .AsNoTracking()
+            .Where(project => project.SpaceId == spaceId)
+            .OrderBy(project => project.CreatedAt)
+            .Select(project => new ProjectLoggedMinutes(
+                project.Id,
+                db.TaskTimeEntries.Where(entry => entry.ProjectId == project.Id).Sum(entry => (int?)entry.DurationMinutes) ?? 0))
+            .ToListAsync(ct);
+
     public async Task<int> GetDurationMinutesForTaskAsync(Guid userId, Guid taskId)
     {
         return await db.TaskTimeEntries
