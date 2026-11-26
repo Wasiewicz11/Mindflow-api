@@ -87,6 +87,7 @@ public class ProjectTagRepository(MindflowDbContext db) : IProjectTagRepository
         }
 
         var tasks = await db.Tasks
+            .IgnoreQueryFilters()
             .Where(t => t.ProjectId == projectId)
             .ToListAsync();
 
@@ -111,6 +112,7 @@ public class ProjectTagRepository(MindflowDbContext db) : IProjectTagRepository
         }
 
         var tasks = await db.Tasks
+            .IgnoreQueryFilters()
             .Where(t => t.ProjectId == projectId)
             .ToListAsync();
 

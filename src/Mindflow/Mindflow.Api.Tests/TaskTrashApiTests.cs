@@ -290,6 +290,21 @@ public class TaskTrashApiTests(MindflowApiFactory factory) : IClassFixture<Mindf
         Assert.Equal("Raport", Assert.Single(Assert.Single(await GetSuggestionsAsync(client)).Actions).TaskTitle);
     }
 
+    [LocalDatabaseFact]
+    public async Task Tag_rename_and_removal_reach_trashed_tasks()
+    {
+        var (client, userId) = await CreateClientAsync();
+        var project = await factory.CreateProjectAsync(userId, "TMS");
+        var task = await CreateTaskAsync(client, new { content = "Raport", projectId = project.Id, tags = new[] { "pilne", "biuro" } });
+        await client.DeleteAsync($"/tasks/{task.Id}");
+
+        (await client.PutAsJsonAsync($"/projects/{project.Id}/tags/pilne", new { name = "ważne" })).EnsureSuccessStatusCode();
+        (await client.DeleteAsync($"/projects/{project.Id}/tags/biuro")).EnsureSuccessStatusCode();
+        var restored = await ReadTaskAsync(await client.PostAsync($"/tasks/{task.Id}/restore", null));
+
+        Assert.Equal(["ważne"], restored.Tags);
+    }
+
     private static async Task<List<SuggestionResponse>> GetSuggestionsAsync(HttpClient client) =>
         (await client.GetFromJsonAsync<List<SuggestionResponse>>("/suggestions", MindflowApiFactory.Json))!;
 
