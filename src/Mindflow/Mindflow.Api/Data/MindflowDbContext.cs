@@ -112,6 +112,8 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
             entity.HasIndex(e => e.ProjectId);
             entity.HasIndex(e => e.TaskId);
             entity.HasIndex(e => e.UserId);
+
+            entity.HasQueryFilter(e => e.TaskId == null || Tasks.Any(task => task.Id == e.TaskId));
         });
 
         modelBuilder.Entity<TaskItem>(entity =>

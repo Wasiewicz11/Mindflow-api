@@ -178,6 +178,26 @@ public class ProgressLogApiTests(MindflowApiFactory factory) : IClassFixture<Min
         Assert.Equal("Poprawny wpis", (await GetLogAsync(client, url)).Last().Content);
     }
 
+    [LocalDatabaseFact]
+    public async Task Entries_of_a_trashed_task_return_with_the_task()
+    {
+        var (client, user) = await CreateClientAsync();
+        var project = await factory.CreateProjectAsync(user.Id);
+        var task = await CreateTaskAsync(client, "Zadanie do kosza", project.Id);
+        await AddAsync(client, $"/projects/{project.Id}/log", "Wpis projektu");
+        await AddAsync(client, $"/tasks/{task.Id}/log", "Wpis zadania");
+
+        (await client.DeleteAsync($"/tasks/{task.Id}")).EnsureSuccessStatusCode();
+        var whileTrashed = await GetLogAsync(client, $"/projects/{project.Id}/log");
+        var taskLogWhileTrashed = await client.GetAsync($"/tasks/{task.Id}/log");
+        (await client.PostAsync($"/tasks/{task.Id}/restore", null)).EnsureSuccessStatusCode();
+        var restored = await GetLogAsync(client, $"/projects/{project.Id}/log");
+
+        Assert.Equal(["Wpis projektu"], whileTrashed.Select(entry => entry.Content));
+        Assert.Equal(HttpStatusCode.NotFound, taskLogWhileTrashed.StatusCode);
+        Assert.Equal(["Wpis zadania", "Wpis projektu"], restored.Select(entry => entry.Content));
+    }
+
     private async Task<(HttpClient Client, User User)> CreateClientAsync()
     {
         var user = await factory.CreateUserAsync();
