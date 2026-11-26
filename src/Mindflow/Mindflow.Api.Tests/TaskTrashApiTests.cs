@@ -261,6 +261,38 @@ public class TaskTrashApiTests(MindflowApiFactory factory) : IClassFixture<Mindf
         Assert.Equal([taskBlock, orphanBlock], (await GetBlocksAsync(client)).Select(block => block.Id));
     }
 
+    [LocalDatabaseFact]
+    public async Task Pending_suggestion_actions_skip_a_trashed_task()
+    {
+        var (client, userId) = await CreateClientAsync();
+        var task = await CreateTaskAsync(client, new { content = "Raport" });
+        await factory.WithDbAsync(async db =>
+        {
+            db.AiSuggestions.Add(new AiSuggestion
+            {
+                Id = Guid.NewGuid(),
+                UserId = userId,
+                Title = "Podnieś priorytet",
+                Body = "Raport czeka",
+                Status = SuggestionStatus.Pending,
+                GeneratedForDate = WarsawToday(),
+                CreatedAt = DateTimeOffset.UtcNow,
+                Actions = [new SuggestionAction { Id = Guid.NewGuid(), TaskId = task.Id, ActionType = SuggestionActionType.ChangePriority, Payload = "{\"priority\":\"P1\"}" }]
+            });
+            await db.SaveChangesAsync();
+        });
+
+        await client.DeleteAsync($"/tasks/{task.Id}");
+        var whileTrashed = await GetSuggestionsAsync(client);
+        await client.PostAsync($"/tasks/{task.Id}/restore", null);
+
+        Assert.Empty(Assert.Single(whileTrashed).Actions);
+        Assert.Equal("Raport", Assert.Single(Assert.Single(await GetSuggestionsAsync(client)).Actions).TaskTitle);
+    }
+
+    private static async Task<List<SuggestionResponse>> GetSuggestionsAsync(HttpClient client) =>
+        (await client.GetFromJsonAsync<List<SuggestionResponse>>("/suggestions", MindflowApiFactory.Json))!;
+
     private static async Task<List<CalendarBlockResponse>> GetBlocksAsync(HttpClient client) =>
         (await client.GetFromJsonAsync<List<CalendarBlockResponse>>("/calendar/blocks?from=2030-01-10&to=2030-01-10", MindflowApiFactory.Json))!;
 

@@ -130,6 +130,7 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
                 .WithOne(task => task.Recurrence)
                 .HasForeignKey<TaskRecurrence>(recurrence => recurrence.TaskId)
                 .OnDelete(DeleteBehavior.Cascade);
+            entity.HasQueryFilter(recurrence => recurrence.Task.DeletedAt == null);
             entity.HasIndex(recurrence => new { recurrence.IsEnabled, recurrence.StartDate });
         });
 
@@ -401,6 +402,8 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
                 .WithMany()
                 .HasForeignKey(a => a.TaskId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasQueryFilter(a => Tasks.Any(task => task.Id == a.TaskId));
 
             entity.HasIndex(a => a.SuggestionId);
         });
