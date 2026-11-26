@@ -16,6 +16,11 @@ public interface ITaskRepository
     Task<TaskItem?> UpdateAsync(TaskItem task);
     /// <summary>Moves the task and the occurrences generated from it to the trash under one timestamp.</summary>
     Task MoveToTrashAsync(TaskItem task, DateTimeOffset deletedAt);
+    /// <summary>Trashed tasks the user can reach, most recently deleted first.</summary>
+    Task<IReadOnlyList<TaskItem>> GetTrashForUserAsync(Guid userId);
+    Task<TaskItem?> GetTrashedByIdAsync(Guid id);
+    /// <summary>Restores the task with the occurrences trashed together with it and returns those occurrences; null when its external reference is taken.</summary>
+    Task<IReadOnlyList<TaskItem>?> RestoreAsync(TaskItem task);
     Task<IEnumerable<TaskItem>> GetAllForProjectAsync(Guid projectId);
     Task<IEnumerable<Guid>> GetAccessibleSpaceIdsAsync(Guid userId);
     Task<Guid?> GetSpaceIdForTaskAsync(TaskItem task);

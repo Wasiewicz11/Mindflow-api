@@ -1,3 +1,5 @@
+using Mindflow.Api.Models;
+
 namespace Mindflow.Api.Services;
 
 public interface IAccessService
@@ -7,4 +9,6 @@ public interface IAccessService
     Task<bool> CanAccessSpaceAsync(Guid spaceId, Guid userId);
     Task<bool> CanAccessProjectAsync(Guid projectId, Guid userId);
     Task<bool> CanAccessTaskAsync(Guid taskId, Guid userId);
+    /// <summary>Same rules for a task already loaded, including one in the trash.</summary>
+    Task<bool> CanAccessTaskAsync(TaskItem task, Guid userId);
 }

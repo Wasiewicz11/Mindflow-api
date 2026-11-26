@@ -75,6 +75,110 @@ public class TaskTrashApiTests(MindflowApiFactory factory) : IClassFixture<Mindf
         Assert.Equal(second.Id, (await ReadTaskAsync(await integration.GetAsync(url))).Id);
     }
 
+    [LocalDatabaseFact]
+    public async Task Trash_lists_deleted_tasks_newest_first_and_restore_brings_them_back()
+    {
+        var (client, _) = await CreateClientAsync();
+        var report = await CreateTaskAsync(client, new
+        {
+            content = "Raport",
+            subtasks = new[] { new { content = "Szkic" }, new { content = "Korekta" } }
+        });
+        var call = await CreateTaskAsync(client, new { content = "Telefon" });
+        await client.DeleteAsync($"/tasks/{report.Id}");
+        await client.DeleteAsync($"/tasks/{call.Id}");
+
+        var trash = await GetTrashAsync(client);
+        Assert.Equal([call.Id, report.Id], trash.Select(item => item.Id));
+        Assert.Equal(2, trash[1].SubtaskTotalCount);
+        Assert.True(trash[0].DeletedAt >= trash[1].DeletedAt);
+
+        var response = await client.PostAsync($"/tasks/{report.Id}/restore", null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var restored = await ReadTaskAsync(response);
+        Assert.Equal(report.Id, restored.Id);
+        Assert.Equal(["Szkic", "Korekta"], restored.Subtasks.Select(subtask => subtask.Content));
+        Assert.Contains(await GetTasksAsync(client), item => item.Id == report.Id);
+        Assert.Equal([call.Id], (await GetTrashAsync(client)).Select(item => item.Id));
+        Assert.Null((await LoadRowAsync(report.Id)).DeletedAt);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/tasks/{report.Id}/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/tasks/{Guid.NewGuid()}/restore", null)).StatusCode);
+    }
+
+    [LocalDatabaseFact]
+    public async Task Restoring_a_recurring_template_brings_back_the_occurrences_deleted_with_it()
+    {
+        var (client, _) = await CreateClientAsync();
+        var template = await CreateDailySeriesAsync(client, "Podlać kwiaty", daysBack: 3);
+        var occurrences = await LoadOccurrencesAsync(template.Id);
+        var trashedEarlier = occurrences[0].Id;
+        await client.DeleteAsync($"/tasks/{trashedEarlier}");
+        await client.DeleteAsync($"/tasks/{template.Id}");
+        Assert.Equal(5, (await GetTrashAsync(client)).Count);
+
+        var response = await client.PostAsync($"/tasks/{template.Id}/restore", null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull((await ReadTaskAsync(response)).Recurrence);
+        var visible = await GetTasksAsync(client);
+        Assert.Contains(visible, item => item.Id == template.Id);
+        Assert.Equal(
+            occurrences.Skip(1).Select(item => item.Id).Order(),
+            visible.Where(item => item.RecurringTaskId == template.Id).Select(item => item.Id).Order());
+        Assert.Equal([trashedEarlier], (await GetTrashAsync(client)).Select(item => item.Id));
+    }
+
+    [LocalDatabaseFact]
+    public async Task Restore_conflicts_when_the_external_id_was_taken_again()
+    {
+        var user = await factory.CreateUserAsync();
+        using var client = factory.CreateUserClient(user.Id);
+        using var integration = factory.CreateIntegrationClient(await factory.CreateManualTokenAsync(
+            user.Id,
+            IntegrationTokenScope.TasksCreate,
+            IntegrationTokenScope.TasksUpdate,
+            IntegrationTokenScope.TasksDelete));
+        var url = $"{ExternalBase}/jira/{Guid.NewGuid()}";
+        var first = await ReadTaskAsync(await integration.PutAsJsonAsync(url, new { content = "Zlecenie" }, MindflowApiFactory.Json));
+        await integration.DeleteAsync(url);
+        await integration.PutAsJsonAsync(url, new { content = "Zlecenie ponownie" }, MindflowApiFactory.Json);
+
+        var response = await client.PostAsync($"/tasks/{first.Id}/restore", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains(await GetTrashAsync(client), item => item.Id == first.Id);
+    }
+
+    [LocalDatabaseFact]
+    public async Task Trash_follows_the_task_access_rules()
+    {
+        var owner = await factory.CreateUserAsync();
+        var member = await factory.CreateUserAsync();
+        var stranger = await factory.CreateUserAsync();
+        var space = await factory.CreateSpaceAsync(owner.Id);
+        var project = await factory.CreateProjectAsync(owner.Id, "Wspólny", space.Id);
+        await factory.WithDbAsync(async db =>
+        {
+            db.SpaceMembers.Add(new SpaceMember { Id = Guid.NewGuid(), SpaceId = space.Id, UserId = member.Id, Role = SpaceRole.Member, JoinedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        });
+        using var ownerClient = factory.CreateUserClient(owner.Id);
+        using var memberClient = factory.CreateUserClient(member.Id);
+        using var strangerClient = factory.CreateUserClient(stranger.Id);
+        var shared = await CreateTaskAsync(ownerClient, new { content = "Wspólne", projectId = project.Id });
+        var personal = await CreateTaskAsync(ownerClient, new { content = "Prywatne" });
+        await ownerClient.DeleteAsync($"/tasks/{shared.Id}");
+        await ownerClient.DeleteAsync($"/tasks/{personal.Id}");
+
+        Assert.Empty(await GetTrashAsync(strangerClient));
+        Assert.Equal(HttpStatusCode.NotFound, (await strangerClient.PostAsync($"/tasks/{shared.Id}/restore", null)).StatusCode);
+        Assert.Equal([shared.Id], (await GetTrashAsync(memberClient)).Select(item => item.Id));
+        Assert.Equal(HttpStatusCode.NotFound, (await memberClient.PostAsync($"/tasks/{personal.Id}/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await memberClient.PostAsync($"/tasks/{shared.Id}/restore", null)).StatusCode);
+        Assert.Equal([personal.Id], (await GetTrashAsync(ownerClient)).Select(item => item.Id));
+    }
+
     private async Task<(HttpClient Client, Guid UserId)> CreateClientAsync()
     {
         var user = await factory.CreateUserAsync();
@@ -109,6 +213,15 @@ public class TaskTrashApiTests(MindflowApiFactory factory) : IClassFixture<Mindf
 
     private static async Task<List<TaskListResponse>> GetTasksAsync(HttpClient client) =>
         (await client.GetFromJsonAsync<List<TaskListResponse>>("/tasks", MindflowApiFactory.Json))!;
+
+    private static async Task<List<TrashItem>> GetTrashAsync(HttpClient client)
+    {
+        var response = await client.GetAsync("/tasks/trash");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<List<TrashItem>>(MindflowApiFactory.Json))!;
+    }
+
+    private sealed record TrashItem(Guid Id, string Content, Guid? RecurringTaskId, int SubtaskTotalCount, int LoggedMinutes, DateTimeOffset DeletedAt);
 
     private static async Task<TaskDetailResponse> ReadTaskAsync(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<TaskDetailResponse>(MindflowApiFactory.Json))!;

@@ -1,11 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 using Mindflow.Api.Data;
 using Mindflow.Api.Models;
+using Npgsql;
 
 namespace Mindflow.Api.Repositories;
 
 public class TaskRepository(MindflowDbContext db) : ITaskRepository
 {
+    private const string ExternalReferenceIndex = "ix_tasks_user_id_external_source_external_id";
+
     public async Task<IEnumerable<TaskItem>> GetAllForUserAsync(Guid userId)
     {
         var accessibleProjectIds = await GetAccessibleProjectIdsAsync(userId);
@@ -128,6 +131,71 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
         task.DeletedAt = deletedAt;
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
+    }
+
+    public async Task<IReadOnlyList<TaskItem>> GetTrashForUserAsync(Guid userId)
+    {
+        var accessibleProjectIds = await GetAccessibleProjectIdsAsync(userId);
+
+        return await db.Tasks
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Include(t => t.Subtasks)
+            .Include(t => t.Recurrence)
+            .Where(t => t.DeletedAt != null
+                        && (t.UserId == userId
+                            || (t.ProjectId != null && accessibleProjectIds.Contains(t.ProjectId.Value))))
+            .OrderByDescending(t => t.DeletedAt)
+            .ThenBy(t => t.RecurringTaskId != null)
+            .ThenByDescending(t => t.CreatedAt)
+            .ToListAsync();
+    }
+
+    public async Task<TaskItem?> GetTrashedByIdAsync(Guid id)
+    {
+        return await db.Tasks
+            .IgnoreQueryFilters()
+            .Include(t => t.Subtasks)
+            .Include(t => t.Recurrence)
+            .FirstOrDefaultAsync(t => t.Id == id && t.DeletedAt != null);
+    }
+
+    public async Task<IReadOnlyList<TaskItem>?> RestoreAsync(TaskItem task)
+    {
+        var deletedAt = task.DeletedAt;
+        var occurrences = await db.Tasks
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Include(item => item.Subtasks)
+            .Where(item => item.RecurringTaskId == task.Id && item.DeletedAt == deletedAt)
+            .ToListAsync();
+        var occurrenceIds = occurrences.Select(item => item.Id).ToList();
+
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        task.DeletedAt = null;
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: ExternalReferenceIndex
+        })
+        {
+            task.DeletedAt = deletedAt;
+            db.Entry(task).State = EntityState.Unchanged;
+            return null;
+        }
+
+        await db.Tasks
+            .IgnoreQueryFilters()
+            .Where(item => occurrenceIds.Contains(item.Id))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.DeletedAt, (DateTimeOffset?)null));
+        await transaction.CommitAsync();
+
+        foreach (var occurrence in occurrences) occurrence.DeletedAt = null;
+        return occurrences;
     }
 
     public async Task<IEnumerable<TaskItem>> GetAllForProjectAsync(Guid projectId)
