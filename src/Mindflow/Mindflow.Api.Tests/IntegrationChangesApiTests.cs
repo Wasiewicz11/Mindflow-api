@@ -100,6 +100,32 @@ public class IntegrationChangesApiTests(MindflowApiFactory factory) : IClassFixt
     }
 
     [LocalDatabaseFact]
+    public async Task Feed_reports_a_restored_task_with_its_snapshot()
+    {
+        using var world = await SpaceFixture.CreateAsync(factory);
+        var scoped = await world.ScopedClientAsync();
+        using var user = factory.CreateUserClient(world.UserId);
+        var start = await GetChangesAsync(scoped, "latest");
+
+        await scoped.DeleteAsync($"{Base}/tasks/{world.TaskId}");
+        var afterDelete = await GetChangesAsync(scoped, start.NextCursor);
+        await user.PostAsync($"/tasks/{world.TaskId}/restore", null);
+        var page = await GetChangesAsync(scoped, start.NextCursor);
+
+        var deleted = Assert.Single(afterDelete.Items);
+        Assert.Equal((TaskActivityEventType.TaskDeleted, world.TaskId), (deleted.Type, deleted.TaskId!.Value));
+        Assert.Null(deleted.Task);
+        Assert.Equal(
+            [TaskActivityEventType.TaskDeleted, TaskActivityEventType.TaskRestored],
+            page.Items.Select(item => item.Type));
+        Assert.Null(page.Items[0].Task);
+        var restored = page.Items[1];
+        Assert.Equal((world.TaskId, "user", (Guid?)world.SpaceId), (restored.TaskId!.Value, restored.Actor.Type, restored.SpaceId));
+        Assert.Equal(("Zadanie TMS", (Guid?)world.ProjectId), (restored.Task!.Content, restored.Task.ProjectId));
+        Assert.NotNull((await scoped.GetFromJsonAsync<TaskDetailResponse>($"{Base}/tasks/{world.TaskId}", MindflowApiFactory.Json)));
+    }
+
+    [LocalDatabaseFact]
     public async Task Task_moved_out_of_the_space_shows_up_without_its_new_location()
     {
         using var world = await SpaceFixture.CreateAsync(factory);

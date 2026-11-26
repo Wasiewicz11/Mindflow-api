@@ -340,8 +340,7 @@ public class TaskService(
 
         var spaceId = await taskRepository.GetSpaceIdForTaskAsync(task);
 
-        var deleted = await taskRepository.DeleteAsync(id);
-        if (!deleted) return false;
+        await taskRepository.MoveToTrashAsync(task, DateTimeOffset.UtcNow);
 
         await taskActivityService.RecordUserTaskEventAsync(
             TaskActivityEventType.TaskDeleted,
@@ -365,6 +364,77 @@ public class TaskService(
 
         return true;
     }
+
+    public async Task<IEnumerable<TrashedTaskResponse>> GetTrashAsync()
+    {
+        var userId = await currentUserService.GetCurrentUserIdAsync();
+        var tasks = await taskRepository.GetTrashForUserAsync(userId);
+        var loggedMinutes = await timeEntryRepository.GetDurationMinutesByTaskIdsAsync(
+            userId,
+            tasks.Select(task => task.Id).ToArray(),
+            includeTrashedTasks: true);
+        return tasks.Select(task => new TrashedTaskResponse(
+            TaskResponseMapper.ToListResponse(task, GetLoggedMinutes(loggedMinutes, task.Id)),
+            task.DeletedAt!.Value));
+    }
+
+    public async Task<TaskDetailResponse?> RestoreAsync(Guid id)
+    {
+        var userId = await currentUserService.GetCurrentUserIdAsync();
+        var task = await taskRepository.GetTrashedByIdAsync(id);
+        if (task is null || !await accessService.CanAccessTaskAsync(task, userId))
+            return null;
+
+        if (task.ExternalSource is not null
+            && task.ExternalId is not null
+            && await taskRepository.FindIdByExternalReferenceAsync(task.UserId, task.ExternalSource, task.ExternalId) is not null)
+            throw ExternalReferenceTaken(task);
+
+        var occurrences = await taskRepository.RestoreAsync(task) ?? throw ExternalReferenceTaken(task);
+
+        var spaceId = await taskRepository.GetSpaceIdForTaskAsync(task);
+        await taskActivityService.RecordUserTaskEventAsync(
+            TaskActivityEventType.TaskRestored,
+            userId,
+            task.Id,
+            spaceId,
+            task.ProjectId,
+            new
+            {
+                due_date = task.DueDate,
+                due_time = task.DueTime,
+                priority = task.Priority.ToString(),
+                status = task.Status.ToString(),
+                project_id = task.ProjectId,
+                restored_occurrences_count = occurrences.Count
+            });
+
+        await NotifySafelyAsync(
+            () => notifier.TaskCreatedAsync(task, spaceId),
+            "TaskCreated",
+            task.Id);
+
+        foreach (var projectOccurrences in occurrences.GroupBy(occurrence => occurrence.ProjectId))
+        {
+            var occurrenceSpaceId = projectOccurrences.Key == task.ProjectId
+                ? spaceId
+                : await taskRepository.GetSpaceIdForTaskAsync(projectOccurrences.First());
+            foreach (var occurrence in projectOccurrences)
+            {
+                await NotifySafelyAsync(
+                    () => notifier.TaskCreatedAsync(occurrence, occurrenceSpaceId),
+                    "TaskCreated",
+                    occurrence.Id);
+            }
+        }
+
+        var loggedMinutes = await timeEntryRepository.GetDurationMinutesForTaskAsync(userId, task.Id);
+        var subtaskMinutes = await timeEntryRepository.GetDurationMinutesBySubtaskAsync(userId, task.Id);
+        return TaskResponseMapper.ToDetailResponse(task, loggedMinutes, subtaskMinutes);
+    }
+
+    private static ConflictException ExternalReferenceTaken(TaskItem task) =>
+        new($"Another task is already linked to {task.ExternalSource}/{task.ExternalId}.");
 
     private static List<string> NormalizeTags(IReadOnlyCollection<string>? tags)
     {

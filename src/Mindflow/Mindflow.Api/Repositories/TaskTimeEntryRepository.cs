@@ -51,11 +51,15 @@ public class TaskTimeEntryRepository(MindflowDbContext db) : ITaskTimeEntryRepos
         return (items, total);
     }
 
-    public async Task<IReadOnlyDictionary<Guid, int>> GetDurationMinutesByTaskIdsAsync(Guid userId, IReadOnlyCollection<Guid> taskIds)
+    public async Task<IReadOnlyDictionary<Guid, int>> GetDurationMinutesByTaskIdsAsync(
+        Guid userId,
+        IReadOnlyCollection<Guid> taskIds,
+        bool includeTrashedTasks = false)
     {
         if (taskIds.Count == 0) return new Dictionary<Guid, int>();
 
-        return await db.TaskTimeEntries
+        var entries = includeTrashedTasks ? db.TaskTimeEntries.IgnoreQueryFilters() : db.TaskTimeEntries;
+        return await entries
             .AsNoTracking()
             .Where(entry => entry.UserId == userId && entry.TaskId.HasValue && taskIds.Contains(entry.TaskId.Value))
             .GroupBy(entry => entry.TaskId!.Value)

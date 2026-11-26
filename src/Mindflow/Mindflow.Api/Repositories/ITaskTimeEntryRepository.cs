@@ -12,7 +12,10 @@ public interface ITaskTimeEntryRepository
         int limit,
         int offset,
         CancellationToken ct = default);
-    Task<IReadOnlyDictionary<Guid, int>> GetDurationMinutesByTaskIdsAsync(Guid userId, IReadOnlyCollection<Guid> taskIds);
+    Task<IReadOnlyDictionary<Guid, int>> GetDurationMinutesByTaskIdsAsync(
+        Guid userId,
+        IReadOnlyCollection<Guid> taskIds,
+        bool includeTrashedTasks = false);
     Task<int> GetDurationMinutesForTaskAsync(Guid userId, Guid taskId);
     Task<IReadOnlyDictionary<Guid, int>> GetDurationMinutesBySubtaskAsync(Guid userId, Guid taskId);
     Task<TaskTimeEntry?> GetByIdAsync(Guid id);

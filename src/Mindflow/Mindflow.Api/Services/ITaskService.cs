@@ -11,4 +11,7 @@ public interface ITaskService
     Task<TaskDetailResponse?> UpdateAsync(Guid id, UpdateTaskRequest request, TaskExternalReference? externalReference = null);
     Task<CompleteTaskResponse?> CompleteAsync(Guid id, CompleteTaskRequest request);
     Task<bool> DeleteAsync(Guid id);
+    Task<IEnumerable<TrashedTaskResponse>> GetTrashAsync();
+    /// <summary>Null when the task is not in the trash or not reachable.</summary>
+    Task<TaskDetailResponse?> RestoreAsync(Guid id);
 }

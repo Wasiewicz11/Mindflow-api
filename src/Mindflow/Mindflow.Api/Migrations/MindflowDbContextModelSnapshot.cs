@@ -1614,6 +1614,10 @@ namespace Mindflow.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
                     b.Property<string>("Description")
                         .HasMaxLength(10000)
                         .HasColumnType("character varying(10000)")
@@ -1708,10 +1712,13 @@ namespace Mindflow.Api.Migrations
                         .HasDatabaseName("ix_tasks_recurring_task_id_recurrence_occurrence_date")
                         .HasFilter("recurring_task_id IS NOT NULL AND recurrence_occurrence_date IS NOT NULL");
 
+                    b.HasIndex("UserId", "DeletedAt")
+                        .HasDatabaseName("ix_tasks_user_id_deleted_at");
+
                     b.HasIndex("UserId", "ExternalSource", "ExternalId")
                         .IsUnique()
                         .HasDatabaseName("ix_tasks_user_id_external_source_external_id")
-                        .HasFilter("external_source IS NOT NULL");
+                        .HasFilter("external_source IS NOT NULL AND deleted_at IS NULL");
 
                     b.ToTable("tasks", (string)null);
                 });

@@ -33,6 +33,13 @@ public class TasksController(
         return Ok(occurrences);
     }
 
+    [HttpGet("trash")]
+    public async Task<IActionResult> GetTrash()
+    {
+        var tasks = await taskService.GetTrashAsync();
+        return Ok(tasks);
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id)
     {
@@ -108,6 +115,14 @@ public class TasksController(
         var deleted = await taskService.DeleteAsync(id);
         if (!deleted) return NotFound();
         return NoContent();
+    }
+
+    [HttpPost("{id:guid}/restore")]
+    public async Task<IActionResult> Restore(Guid id)
+    {
+        var restored = await taskService.RestoreAsync(id);
+        if (restored is null) return NotFound();
+        return Ok(restored);
     }
 
     [HttpPost("{id:guid}/subtasks")]

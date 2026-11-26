@@ -1,3 +1,4 @@
+using Mindflow.Api.Models;
 using Mindflow.Api.Repositories;
 using Mindflow.Api.Services.Integrations;
 
@@ -35,7 +36,11 @@ public class AccessService(
     public async Task<bool> CanAccessTaskAsync(Guid taskId, Guid userId)
     {
         var task = await taskRepository.GetByIdAsync(taskId);
-        if (task is null) return false;
+        return task is not null && await CanAccessTaskAsync(task, userId);
+    }
+
+    public async Task<bool> CanAccessTaskAsync(TaskItem task, Guid userId)
+    {
         if (spaceScope.SpaceId is not null)
             return task.ProjectId is Guid scopedProjectId && await CanAccessProjectAsync(scopedProjectId, userId);
         if (task.UserId == userId) return true;

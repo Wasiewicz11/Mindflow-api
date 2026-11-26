@@ -165,7 +165,9 @@ public class IntegrationChangesService(
             new IntegrationChangeActor(
                 e.ActorType.ToString().ToLowerInvariant(),
                 currentTokenId.HasValue && e.IntegrationTokenId == currentTokenId),
-            e.TaskId is Guid taskId && tasks.TryGetValue(taskId, out var task) ? task : null,
+            e.EventType != TaskActivityEventType.TaskDeleted && e.TaskId is Guid taskId && tasks.TryGetValue(taskId, out var task)
+                ? task
+                : null,
             IsProjectEvent(e.EventType) && e.ProjectId is Guid projectId && projects.TryGetValue(projectId, out var project)
                 ? project
                 : null);

@@ -131,6 +131,14 @@ public record TaskListResponse(
     bool ReminderDisabled,
     DateTimeOffset CreatedAt);
 
+/// <summary>A task list item that sits in the trash.</summary>
+public record TrashedTaskResponse : TaskListResponse
+{
+    public TrashedTaskResponse(TaskListResponse task, DateTimeOffset deletedAt) : base(task) => DeletedAt = deletedAt;
+
+    public DateTimeOffset DeletedAt { get; init; }
+}
+
 public record TaskDetailResponse(
     Guid Id,
     string Content,

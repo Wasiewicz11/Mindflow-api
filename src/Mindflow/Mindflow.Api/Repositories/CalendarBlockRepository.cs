@@ -13,6 +13,7 @@ public class CalendarBlockRepository(MindflowDbContext db) : ICalendarBlockRepos
             .Where(b => b.UserId == userId
                 && b.StartAt < to
                 && (b.StartAt >= from || (b.IsAllDay && b.StartAt.AddMinutes(b.DurationMinutes) > from)))
+            .WithoutTrashedTasks(db)
             .OrderBy(b => b.StartAt)
             .ToListAsync();
     }

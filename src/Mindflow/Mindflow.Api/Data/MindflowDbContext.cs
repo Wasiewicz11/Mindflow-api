@@ -132,14 +132,17 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
                 .HasDefaultValueSql("'{}'::text[]")
                 .IsRequired();
 
+            entity.HasQueryFilter(t => t.DeletedAt == null);
+
             entity.HasIndex(t => t.UserId);
             entity.HasIndex(t => t.ProjectId);
+            entity.HasIndex(t => new { t.UserId, t.DeletedAt });
             entity.HasIndex(t => new { t.RecurringTaskId, t.RecurrenceOccurrenceDate })
                 .IsUnique()
                 .HasFilter("recurring_task_id IS NOT NULL AND recurrence_occurrence_date IS NOT NULL");
             entity.HasIndex(t => new { t.UserId, t.ExternalSource, t.ExternalId })
                 .IsUnique()
-                .HasFilter("external_source IS NOT NULL");
+                .HasFilter("external_source IS NOT NULL AND deleted_at IS NULL");
 
             entity.HasOne(t => t.RecurringTask)
                 .WithMany(t => t.RecurringInstances)
@@ -163,6 +166,7 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
                 .WithOne(task => task.Recurrence)
                 .HasForeignKey<TaskRecurrence>(recurrence => recurrence.TaskId)
                 .OnDelete(DeleteBehavior.Cascade);
+            entity.HasQueryFilter(recurrence => recurrence.Task.DeletedAt == null);
             entity.HasIndex(recurrence => new { recurrence.IsEnabled, recurrence.StartDate });
         });
 
@@ -215,6 +219,8 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
                 .WithMany()
                 .HasForeignKey(entry => entry.TaskId)
                 .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasQueryFilter(entry => entry.TaskId == null || Tasks.Any(task => task.Id == entry.TaskId));
 
             entity.HasOne<TaskSubtask>()
                 .WithMany()
@@ -432,6 +438,8 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
                 .WithMany()
                 .HasForeignKey(a => a.TaskId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasQueryFilter(a => Tasks.Any(task => task.Id == a.TaskId));
 
             entity.HasIndex(a => a.SuggestionId);
         });

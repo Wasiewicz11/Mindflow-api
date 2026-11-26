@@ -120,6 +120,7 @@ public class TaskRecurrenceService(
 
         var templateIds = templates.Select(task => task.Id).ToArray();
         var existing = await db.Tasks
+            .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(task => task.RecurringTaskId.HasValue
                            && templateIds.Contains(task.RecurringTaskId.Value)
@@ -195,6 +196,7 @@ public class TaskRecurrenceService(
         if (end < recurrence.StartDate) return 0;
 
         var existingDates = await db.Tasks
+            .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(task => task.RecurringTaskId == template.Id
                            && task.RecurrenceOccurrenceDate.HasValue
