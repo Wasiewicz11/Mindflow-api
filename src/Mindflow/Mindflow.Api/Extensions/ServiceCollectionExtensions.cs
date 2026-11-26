@@ -189,6 +189,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ISpaceService, SpaceService>();
         services.AddScoped<IProjectService, ProjectService>();
         services.AddScoped<IProjectTagService, ProjectTagService>();
+        services.AddScoped<IProjectStatusTemplateService, ProjectStatusTemplateService>();
         services.AddScoped<IProgressLogService, ProgressLogService>();
         services.AddScoped<ITaskService, TaskService>();
         services.AddScoped<ITaskRecurrenceService, TaskRecurrenceService>();
