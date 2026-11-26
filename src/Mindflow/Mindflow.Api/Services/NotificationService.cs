@@ -407,6 +407,7 @@ public class NotificationService(
             .Where(block => userIds.Contains(block.UserId)
                             && block.StartAt >= rangeStart
                             && block.StartAt < rangeEnd)
+            .WithoutTrashedTasks(db)
             .ToListAsync(ct);
         var taskIds = blocks.Where(block => block.TaskId.HasValue)
             .Select(block => block.TaskId!.Value)

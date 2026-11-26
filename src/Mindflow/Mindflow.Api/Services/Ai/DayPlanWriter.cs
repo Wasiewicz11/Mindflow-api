@@ -75,6 +75,7 @@ public class DayPlanWriter(
         var dayEndUtc = StartOfDayUtc(localDate.AddDays(1), timeZone);
         var rows = await db.CalendarBlocks.AsNoTracking()
             .Where(b => b.UserId == userId && !b.IsAllDay && b.StartAt < dayEndUtc && b.StartAt >= dayStartUtc.AddDays(-1))
+            .WithoutTrashedTasks(db)
             .OrderBy(b => b.StartAt)
             .Select(b => new { b.TaskId, b.Title, b.StartAt, b.DurationMinutes })
             .ToListAsync(ct);
