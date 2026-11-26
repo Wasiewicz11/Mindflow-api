@@ -1101,6 +1101,68 @@ namespace Mindflow.Api.Migrations
                     b.ToTable("pomodoro_sessions", (string)null);
                 });
 
+            modelBuilder.Entity("Mindflow.Api.Models.ProgressEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(10000)
+                        .HasColumnType("character varying(10000)")
+                        .HasColumnName("content");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Status")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid?>("TaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_progress_entries");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_progress_entries_project_id");
+
+                    b.HasIndex("TaskId")
+                        .HasDatabaseName("ix_progress_entries_task_id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_progress_entries_user_id");
+
+                    b.ToTable("progress_entries", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_progress_entries_project_or_task", "(project_id IS NULL) <> (task_id IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Mindflow.Api.Models.Project", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1127,6 +1189,11 @@ namespace Mindflow.Api.Migrations
                     b.Property<Guid?>("SpaceId")
                         .HasColumnType("uuid")
                         .HasColumnName("space_id");
+
+                    b.Property<string>("Status")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")
@@ -2309,6 +2376,28 @@ namespace Mindflow.Api.Migrations
                         .HasConstraintName("fk_pomodoro_sessions_users_user_id");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Mindflow.Api.Models.ProgressEntry", b =>
+                {
+                    b.HasOne("Mindflow.Api.Models.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_progress_entries_projects_project_id");
+
+                    b.HasOne("Mindflow.Api.Models.TaskItem", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_progress_entries_tasks_task_id");
+
+                    b.HasOne("Mindflow.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_progress_entries_users_user_id");
                 });
 
             modelBuilder.Entity("Mindflow.Api.Models.ProjectTag", b =>

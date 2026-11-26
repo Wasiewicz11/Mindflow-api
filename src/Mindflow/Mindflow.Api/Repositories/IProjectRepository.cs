@@ -15,6 +15,8 @@ public interface IProjectRepository
     Task<Project?> GetByIdAsync(Guid id);
     Task<Project> CreateInSpaceAsync(Project project);
     Task<Project?> UpdateAsync(Guid id, string? name, string? color);
-    Task<Project?> UpdateInSpaceAsync(Guid id, Guid spaceId, string? name, string? color);
+    Task<Project?> GetInSpaceAsync(Guid id, Guid spaceId);
+    /// <summary>Saves a tracked project together with the entry logging its status change.</summary>
+    Task SaveAsync(Project project, ProgressEntry? statusEntry = null);
     Task<bool> DeleteInSpaceAsync(Guid id, Guid spaceId);
 }

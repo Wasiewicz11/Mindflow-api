@@ -45,8 +45,13 @@ public class ProjectService(
         var userId = await currentUserService.GetCurrentUserIdAsync();
         await EnsureUserCanAccessSpaceAsync(spaceId, userId);
 
-        var project = await projectRepository.UpdateInSpaceAsync(id, spaceId, request.Name, request.Color)
+        var project = await projectRepository.GetInSpaceAsync(id, spaceId)
                       ?? throw new NotFoundException("Project not found.");
+        if (request.Name is not null) project.Name = request.Name;
+        if (request.Color is not null) project.Color = request.Color;
+        var statusEntry = ApplyStatus(project, request, userId);
+
+        await projectRepository.SaveAsync(project, statusEntry);
         await taskActivityService.RecordProjectEventAsync(TaskActivityEventType.ProjectUpdated, userId, project);
         return project;
     }
@@ -61,6 +66,26 @@ public class ProjectService(
         if (!deleted || project is null) throw new NotFoundException("Project not found.");
 
         await taskActivityService.RecordProjectEventAsync(TaskActivityEventType.ProjectDeleted, userId, project);
+    }
+
+    /// <summary>Returns the status entry for the project log when the status actually changes.</summary>
+    private static ProgressEntry? ApplyStatus(Project project, UpdateProjectRequest request, Guid userId)
+    {
+        var status = request.ClearStatus ? null : request.Status ?? project.Status;
+        if (status == project.Status) return null;
+
+        project.Status = status;
+        var now = DateTimeOffset.UtcNow;
+        return new ProgressEntry
+        {
+            Id = Guid.NewGuid(),
+            ProjectId = project.Id,
+            Kind = ProgressEntryKind.Status,
+            Status = status,
+            UserId = userId,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
     }
 
     private async Task EnsureUserCanAccessSpaceAsync(Guid spaceId, Guid userId)
