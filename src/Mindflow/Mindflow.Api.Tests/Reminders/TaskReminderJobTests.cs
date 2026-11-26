@@ -43,6 +43,24 @@ public class TaskReminderJobTests(MindflowApiFactory factory) : IClassFixture<Mi
     }
 
     [LocalDatabaseFact]
+    public async Task Skips_a_task_in_the_trash()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var user = await factory.CreateUserAsync();
+        var taskId = await SeedTaskAsync(user.Id, now.AddMinutes(10), "Usunięte");
+        await factory.WithDbAsync(async db =>
+        {
+            var task = await db.Tasks.SingleAsync(t => t.Id == taskId);
+            task.DeletedAt = now;
+            await db.SaveChangesAsync();
+        });
+
+        await RunAsync(now);
+
+        Assert.Empty(await InboxAsync(user.Id));
+    }
+
+    [LocalDatabaseFact]
     public async Task Sends_snoozed_reminder_again()
     {
         var now = DateTimeOffset.UtcNow;
