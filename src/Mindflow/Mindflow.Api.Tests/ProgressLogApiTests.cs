@@ -24,7 +24,7 @@ public class ProgressLogApiTests(MindflowApiFactory factory) : IClassFixture<Min
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal(
-            ["id", "kind", "projectId", "taskId", "taskContent", "content", "status", "authorId", "authorName", "createdAt", "updatedAt"],
+            ["id", "kind", "projectId", "taskId", "taskContent", "content", "statusName", "statusColor", "authorId", "authorName", "createdAt", "updatedAt"],
             json.RootElement.EnumerateObject().Select(property => property.Name));
         Assert.Equal("Note", json.RootElement.GetProperty("kind").GetString());
         var created = (await response.Content.ReadFromJsonAsync<ProgressEntryResponse>(MindflowApiFactory.Json))!;
@@ -33,7 +33,8 @@ public class ProgressLogApiTests(MindflowApiFactory factory) : IClassFixture<Min
         Assert.Equal(project.Id, created.ProjectId);
         Assert.Null(created.TaskId);
         Assert.Null(created.TaskContent);
-        Assert.Null(created.Status);
+        Assert.Null(created.StatusName);
+        Assert.Null(created.StatusColor);
         Assert.Equal(user.Id, created.AuthorId);
         Assert.Equal(user.FirstName, created.AuthorName);
         Assert.Equal(["Stanęło na testach", "Szkielet API gotowy"], log.Select(entry => entry.Content));

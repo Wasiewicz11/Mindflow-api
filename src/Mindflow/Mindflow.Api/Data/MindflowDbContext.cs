@@ -13,6 +13,8 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
     public DbSet<SpaceInvitation> SpaceInvitations { get; set; }
     public DbSet<Project> Projects { get; set; }
     public DbSet<ProjectTag> ProjectTags { get; set; }
+    public DbSet<ProjectStatusTemplate> ProjectStatusTemplates { get; set; }
+    public DbSet<ProjectStatusOption> ProjectStatusOptions { get; set; }
     public DbSet<ProgressEntry> ProgressEntries { get; set; }
     public DbSet<TaskItem> Tasks { get; set; }
     public DbSet<TaskRecurrence> TaskRecurrences { get; set; }
@@ -79,10 +81,48 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
                 .IsUnique();
         });
 
-        modelBuilder.Entity<Project>()
-            .Property(p => p.Status)
-            .HasConversion<string>()
-            .HasMaxLength(16);
+        modelBuilder.Entity<ProjectStatusTemplate>(entity =>
+        {
+            entity.ToTable("project_status_templates");
+
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(t => t.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(t => t.Statuses)
+                .WithOne()
+                .HasForeignKey(o => o.TemplateId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(t => t.UserId)
+                .IsUnique()
+                .HasFilter("is_default")
+                .HasDatabaseName("ix_project_status_templates_user_id_default");
+            entity.HasIndex(t => new { t.UserId, t.Name });
+        });
+
+        modelBuilder.Entity<ProjectStatusOption>(entity =>
+        {
+            entity.ToTable("project_status_options");
+            entity.HasIndex(o => new { o.TemplateId, o.SortOrder });
+        });
+
+        modelBuilder.Entity<Project>(entity =>
+        {
+            entity.HasOne<ProjectStatusTemplate>()
+                .WithMany()
+                .HasForeignKey(p => p.StatusTemplateId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<ProjectStatusOption>()
+                .WithMany()
+                .HasForeignKey(p => p.StatusId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(p => p.StatusTemplateId);
+            entity.HasIndex(p => p.StatusId);
+        });
 
         modelBuilder.Entity<ProgressEntry>(entity =>
         {
@@ -91,7 +131,6 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
                 "(project_id IS NULL) <> (task_id IS NULL)"));
 
             entity.Property(e => e.Kind).HasConversion<string>().HasMaxLength(16);
-            entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
             entity.Property(e => e.Content).HasMaxLength(10000);
 
             entity.HasOne<Project>()

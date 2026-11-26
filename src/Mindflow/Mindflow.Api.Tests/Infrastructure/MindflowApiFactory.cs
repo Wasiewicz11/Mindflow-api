@@ -15,6 +15,7 @@ using Mindflow.Api.Data;
 using Mindflow.Api.Models;
 using Mindflow.Api.Models.Dtos;
 using Mindflow.Api.Models.Enums;
+using Mindflow.Api.Repositories;
 
 namespace Mindflow.Api.Tests.Infrastructure;
 
@@ -121,6 +122,7 @@ public class MindflowApiFactory : WebApplicationFactory<Program>
 
         await WithDbAsync(async db =>
         {
+            project.StatusTemplateId = (await new ProjectStatusTemplateRepository(db).EnsureDefaultAsync(userId)).Id;
             db.Projects.Add(project);
             await db.SaveChangesAsync();
         });

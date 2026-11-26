@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using Mindflow.Api.Models.Enums;
 
 namespace Mindflow.Api.Models;
 
@@ -12,6 +11,7 @@ public class Project
     [MaxLength(7)]
     public required string Color { get; set; }
     public Guid? SpaceId { get; set; }
-    public ProjectStatus? Status { get; set; }
+    public Guid StatusTemplateId { get; set; }
+    public Guid? StatusId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
