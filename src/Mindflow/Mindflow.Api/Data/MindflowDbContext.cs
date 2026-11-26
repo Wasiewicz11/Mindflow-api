@@ -40,6 +40,7 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
     public DbSet<SuggestionAction> SuggestionActions { get; set; }
     public DbSet<AiUsageDaily> AiUsageDaily { get; set; }
     public DbSet<UserAiSettings> UserAiSettings { get; set; }
+    public DbSet<AiAgentRun> AiAgentRuns { get; set; }
     public DbSet<PomodoroSessionState> PomodoroSessions { get; set; }
     public DbSet<BrainMap> BrainMaps { get; set; }
     public DbSet<BrainNode> BrainNodes { get; set; }
@@ -502,6 +503,21 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasIndex(s => s.UserId).IsUnique();
+        });
+
+        modelBuilder.Entity<AiAgentRun>(entity =>
+        {
+            entity.ToTable("ai_agent_runs");
+            entity.Property(r => r.Status).HasConversion<string>().HasMaxLength(16);
+            entity.Property(r => r.InputKind).HasConversion<string>().HasMaxLength(16);
+            entity.Property(r => r.Provider).HasConversion<string>().HasMaxLength(20);
+            entity.Property(r => r.PlanJson).HasColumnType("jsonb");
+            entity.Property(r => r.ResultsJson).HasColumnType("jsonb");
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(r => r.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(r => new { r.UserId, r.CreatedAt });
         });
 
         modelBuilder.Entity<GoogleCalendarConnection>(entity =>

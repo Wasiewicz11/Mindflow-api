@@ -45,6 +45,7 @@ public class AiSettingsService(
 
         settings.Provider = request.Provider;
         settings.Model = model;
+        if (request.AgentEnabled is bool agentEnabled) settings.AgentEnabled = agentEnabled;
         if (apiKey is not null)
         {
             settings.ApiKeyEncrypted = protector.Protect(userId, apiKey);
@@ -131,7 +132,8 @@ public class AiSettingsService(
                 [nameof(AiProvider.OpenAi)] = resolver.DefaultModel(AiProvider.OpenAi)
             },
             new AiUsageResponse(dictationUsed, ownKey ? _options.Dictation.OwnKeyDailyLimit : _options.Dictation.DailyLimit),
-            new AiUsageResponse(suggestionsUsed, ownKey ? _options.OwnKeyManualAiDailyLimit : _options.ManualAiDailyLimit));
+            new AiUsageResponse(suggestionsUsed, ownKey ? _options.OwnKeyManualAiDailyLimit : _options.ManualAiDailyLimit),
+            settings?.AgentEnabled ?? false);
     }
 
     private AiProvider? ServerProvider()

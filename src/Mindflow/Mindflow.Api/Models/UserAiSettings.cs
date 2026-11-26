@@ -17,6 +17,8 @@ public class UserAiSettings
     [MaxLength(100)]
     public string? Model { get; set; }
 
+    public bool AgentEnabled { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 
