@@ -170,9 +170,21 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
             .Where(item => item.RecurringTaskId == task.Id && item.DeletedAt == deletedAt)
             .ToListAsync();
         var occurrenceIds = occurrences.Select(item => item.Id).ToList();
+        var removedProjectIds = await GetRemovedProjectIdsAsync(occurrences.Select(item => item.ProjectId).Append(task.ProjectId));
+        var inboxOccurrenceIds = occurrences
+            .Where(item => item.ProjectId is Guid projectId && removedProjectIds.Contains(projectId))
+            .Select(item => item.Id)
+            .ToList();
 
         await using var transaction = await db.Database.BeginTransactionAsync();
+        var (previousProjectId, previousTags) = (task.ProjectId, task.Tags);
         task.DeletedAt = null;
+        if (task.ProjectId is Guid taskProjectId && removedProjectIds.Contains(taskProjectId))
+        {
+            task.ProjectId = null;
+            task.Tags = [];
+        }
+
         try
         {
             await db.SaveChangesAsync();
@@ -183,7 +195,7 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
             ConstraintName: ExternalReferenceIndex
         })
         {
-            task.DeletedAt = deletedAt;
+            (task.DeletedAt, task.ProjectId, task.Tags) = (deletedAt, previousProjectId, previousTags);
             db.Entry(task).State = EntityState.Unchanged;
             return null;
         }
@@ -192,10 +204,37 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
             .IgnoreQueryFilters()
             .Where(item => occurrenceIds.Contains(item.Id))
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.DeletedAt, (DateTimeOffset?)null));
+        if (inboxOccurrenceIds.Count > 0)
+        {
+            await db.Tasks
+                .IgnoreQueryFilters()
+                .Where(item => inboxOccurrenceIds.Contains(item.Id))
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(item => item.ProjectId, (Guid?)null)
+                    .SetProperty(item => item.Tags, new List<string>()));
+        }
         await transaction.CommitAsync();
 
-        foreach (var occurrence in occurrences) occurrence.DeletedAt = null;
+        foreach (var occurrence in occurrences)
+        {
+            occurrence.DeletedAt = null;
+            if (!inboxOccurrenceIds.Contains(occurrence.Id)) continue;
+            occurrence.ProjectId = null;
+            occurrence.Tags = [];
+        }
         return occurrences;
+    }
+
+    private async Task<HashSet<Guid>> GetRemovedProjectIdsAsync(IEnumerable<Guid?> projectIds)
+    {
+        var referenced = projectIds.OfType<Guid>().Distinct().ToList();
+        if (referenced.Count == 0) return [];
+
+        var existing = await db.Projects
+            .Where(project => referenced.Contains(project.Id))
+            .Select(project => project.Id)
+            .ToListAsync();
+        return referenced.Except(existing).ToHashSet();
     }
 
     public async Task<IEnumerable<TaskItem>> GetAllForProjectAsync(Guid projectId)

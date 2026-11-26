@@ -305,6 +305,49 @@ public class TaskTrashApiTests(MindflowApiFactory factory) : IClassFixture<Mindf
         Assert.Equal(["ważne"], restored.Tags);
     }
 
+    [LocalDatabaseFact]
+    public async Task Deleting_a_space_trashes_its_tasks_and_restore_brings_them_to_the_inbox()
+    {
+        var owner = await factory.CreateUserAsync();
+        var member = await factory.CreateUserAsync();
+        var space = await factory.CreateSpaceAsync(owner.Id);
+        var project = await factory.CreateProjectAsync(owner.Id, "Wspólny", space.Id);
+        await factory.WithDbAsync(async db =>
+        {
+            db.SpaceMembers.Add(new SpaceMember { Id = Guid.NewGuid(), SpaceId = space.Id, UserId = member.Id, Role = SpaceRole.Member, JoinedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        });
+        using var ownerClient = factory.CreateUserClient(owner.Id);
+        using var memberClient = factory.CreateUserClient(member.Id);
+        var ownerTask = await CreateTaskAsync(ownerClient, new { content = "Moje", projectId = project.Id, tags = new[] { "pilne" } });
+        var memberTask = await CreateTaskAsync(memberClient, new { content = "Członka", projectId = project.Id });
+        var inboxTask = await CreateTaskAsync(ownerClient, new { content = "W skrzynce" });
+        var series = await CreateDailySeriesAsync(ownerClient, "Codziennie", daysBack: 1, project.Id);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await ownerClient.DeleteAsync($"/spaces/{space.Id}")).StatusCode);
+
+        Assert.Equal([inboxTask.Id], (await GetTasksAsync(ownerClient)).Select(item => item.Id));
+        Assert.Equal(4, (await GetTrashAsync(ownerClient)).Count);
+        Assert.Contains(await GetTrashAsync(ownerClient), item => item.Id == ownerTask.Id);
+        Assert.Equal([memberTask.Id], (await GetTrashAsync(memberClient)).Select(item => item.Id));
+        Assert.Equal((await LoadRowAsync(ownerTask.Id)).DeletedAt, (await LoadRowAsync(memberTask.Id)).DeletedAt);
+
+        var response = await ownerClient.PostAsync($"/tasks/{ownerTask.Id}/restore", null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var restored = await ReadTaskAsync(response);
+        Assert.Null(restored.ProjectId);
+        Assert.Empty(restored.Tags);
+        var listed = Assert.Single(await GetTasksAsync(ownerClient), item => item.Id == ownerTask.Id);
+        Assert.Null(listed.ProjectId);
+
+        Assert.Equal(HttpStatusCode.OK, (await ownerClient.PostAsync($"/tasks/{series.Id}/restore", null)).StatusCode);
+        var seriesTasks = (await GetTasksAsync(ownerClient)).Where(item => item.Id == series.Id || item.RecurringTaskId == series.Id).ToList();
+        Assert.Equal(3, seriesTasks.Count);
+        Assert.All(seriesTasks, item => Assert.Null(item.ProjectId));
+        Assert.Empty(await GetTrashAsync(ownerClient));
+    }
+
     private static async Task<List<SuggestionResponse>> GetSuggestionsAsync(HttpClient client) =>
         (await client.GetFromJsonAsync<List<SuggestionResponse>>("/suggestions", MindflowApiFactory.Json))!;
 
@@ -327,9 +370,9 @@ public class TaskTrashApiTests(MindflowApiFactory factory) : IClassFixture<Mindf
         return await ReadTaskAsync(response);
     }
 
-    private static async Task<TaskDetailResponse> CreateDailySeriesAsync(HttpClient client, string content, int daysBack)
+    private static async Task<TaskDetailResponse> CreateDailySeriesAsync(HttpClient client, string content, int daysBack, Guid? projectId = null)
     {
-        var template = await CreateTaskAsync(client, new { content });
+        var template = await CreateTaskAsync(client, new { content, projectId });
         var response = await client.PutAsJsonAsync($"/tasks/{template.Id}/recurrence", new
         {
             isEnabled = true,

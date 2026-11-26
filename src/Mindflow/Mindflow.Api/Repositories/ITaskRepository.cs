@@ -19,7 +19,10 @@ public interface ITaskRepository
     /// <summary>Trashed tasks the user can reach, most recently deleted first.</summary>
     Task<IReadOnlyList<TaskItem>> GetTrashForUserAsync(Guid userId);
     Task<TaskItem?> GetTrashedByIdAsync(Guid id);
-    /// <summary>Restores the task with the occurrences trashed together with it and returns those occurrences; null when its external reference is taken.</summary>
+    /// <summary>
+    /// Restores the task with the occurrences trashed together with it and returns those occurrences; null when its external reference is taken.
+    /// Tasks whose project no longer exists come back to the inbox.
+    /// </summary>
     Task<IReadOnlyList<TaskItem>?> RestoreAsync(TaskItem task);
     Task<IEnumerable<TaskItem>> GetAllForProjectAsync(Guid projectId);
     Task<IEnumerable<Guid>> GetAccessibleSpaceIdsAsync(Guid userId);

@@ -48,14 +48,15 @@ public class SpaceRepository(MindflowDbContext db) : ISpaceRepository
             .Select(p => p.Id)
             .ToListAsync();
 
-        var tasks = await db.Tasks
+        var deletedAt = DateTimeOffset.UtcNow;
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.Tasks
             .Where(t => t.ProjectId.HasValue && projectIds.Contains(t.ProjectId.Value))
-            .ToListAsync();
-
-        db.Tasks.RemoveRange(tasks);
+            .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.DeletedAt, deletedAt));
         await db.Projects.Where(p => p.SpaceId == id).ExecuteDeleteAsync();
         db.Spaces.Remove(space);
         await db.SaveChangesAsync();
+        await transaction.CommitAsync();
         return true;
     }
 
