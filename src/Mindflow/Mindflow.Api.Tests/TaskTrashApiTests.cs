@@ -179,6 +179,34 @@ public class TaskTrashApiTests(MindflowApiFactory factory) : IClassFixture<Mindf
         Assert.Equal([personal.Id], (await GetTrashAsync(ownerClient)).Select(item => item.Id));
     }
 
+    [LocalDatabaseFact]
+    public async Task Time_entries_of_a_trashed_task_stay_hidden_until_it_is_restored()
+    {
+        var (client, _) = await CreateClientAsync();
+        var task = await CreateTaskAsync(client, new { content = "Raport" });
+        var logged = await client.PostAsJsonAsync($"/tasks/{task.Id}/time-entries", new { workDate = "2030-01-10", durationMinutes = 90 });
+        logged.EnsureSuccessStatusCode();
+        var entryId = (await logged.Content.ReadFromJsonAsync<TaskTimeEntryMutationResponse>(MindflowApiFactory.Json))!.TimeEntry.Id;
+        var standalone = await client.PostAsJsonAsync("/time-entries", new { content = "Zakupy", workDate = "2030-01-10", durationMinutes = 30 });
+        standalone.EnsureSuccessStatusCode();
+        var standaloneId = (await standalone.Content.ReadFromJsonAsync<TaskTimeEntryResponse>(MindflowApiFactory.Json))!.Id;
+
+        await client.DeleteAsync($"/tasks/{task.Id}");
+
+        Assert.Equal([standaloneId], (await GetEntriesAsync(client)).Select(entry => entry.Id));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync($"/time-entries/{entryId}", new { durationMinutes = 10 })).StatusCode);
+        Assert.Equal(90, (await GetTrashAsync(client)).Single().LoggedMinutes);
+
+        var restored = await ReadTaskAsync(await client.PostAsync($"/tasks/{task.Id}/restore", null));
+
+        Assert.Equal(90, restored.LoggedMinutes);
+        Assert.Equal(new[] { entryId, standaloneId }.Order(), (await GetEntriesAsync(client)).Select(entry => entry.Id).Order());
+        Assert.Single((await client.GetFromJsonAsync<List<TaskTimeEntryResponse>>($"/tasks/{task.Id}/time-entries", MindflowApiFactory.Json))!);
+    }
+
+    private static async Task<List<TaskTimeEntryResponse>> GetEntriesAsync(HttpClient client) =>
+        (await client.GetFromJsonAsync<List<TaskTimeEntryResponse>>("/time-entries?from=2030-01-10&to=2030-01-10", MindflowApiFactory.Json))!;
+
     private async Task<(HttpClient Client, Guid UserId)> CreateClientAsync()
     {
         var user = await factory.CreateUserAsync();

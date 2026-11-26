@@ -183,6 +183,8 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
                 .HasForeignKey(entry => entry.TaskId)
                 .OnDelete(DeleteBehavior.SetNull);
 
+            entity.HasQueryFilter(entry => entry.TaskId == null || Tasks.Any(task => task.Id == entry.TaskId));
+
             entity.HasOne<TaskSubtask>()
                 .WithMany()
                 .HasForeignKey(entry => entry.SubtaskId)

@@ -369,7 +369,10 @@ public class TaskService(
     {
         var userId = await currentUserService.GetCurrentUserIdAsync();
         var tasks = await taskRepository.GetTrashForUserAsync(userId);
-        var loggedMinutes = await timeEntryRepository.GetDurationMinutesByTaskIdsAsync(userId, tasks.Select(task => task.Id).ToArray());
+        var loggedMinutes = await timeEntryRepository.GetDurationMinutesByTaskIdsAsync(
+            userId,
+            tasks.Select(task => task.Id).ToArray(),
+            includeTrashedTasks: true);
         return tasks.Select(task => new TrashedTaskResponse(
             TaskResponseMapper.ToListResponse(task, GetLoggedMinutes(loggedMinutes, task.Id)),
             task.DeletedAt!.Value));
