@@ -81,20 +81,15 @@ public class ProjectRepository(MindflowDbContext db) : IProjectRepository
         return project;
     }
 
-    public async Task<Project?> UpdateInSpaceAsync(
-        Guid id,
-        Guid spaceId,
-        string? name,
-        string? color)
+    public async Task<Project?> GetInSpaceAsync(Guid id, Guid spaceId)
     {
-        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id && p.SpaceId == spaceId);
-        if (project is null) return null;
+        return await db.Projects.FirstOrDefaultAsync(p => p.Id == id && p.SpaceId == spaceId);
+    }
 
-        if (name is not null) project.Name = name;
-        if (color is not null) project.Color = color;
-
+    public async Task SaveAsync(Project project, ProgressEntry? statusEntry = null)
+    {
+        if (statusEntry is not null) db.ProgressEntries.Add(statusEntry);
         await db.SaveChangesAsync();
-        return project;
     }
 
     public async Task<bool> DeleteInSpaceAsync(Guid id, Guid spaceId)
