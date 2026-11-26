@@ -96,14 +96,17 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
                 .HasDefaultValueSql("'{}'::text[]")
                 .IsRequired();
 
+            entity.HasQueryFilter(t => t.DeletedAt == null);
+
             entity.HasIndex(t => t.UserId);
             entity.HasIndex(t => t.ProjectId);
+            entity.HasIndex(t => new { t.UserId, t.DeletedAt });
             entity.HasIndex(t => new { t.RecurringTaskId, t.RecurrenceOccurrenceDate })
                 .IsUnique()
                 .HasFilter("recurring_task_id IS NOT NULL AND recurrence_occurrence_date IS NOT NULL");
             entity.HasIndex(t => new { t.UserId, t.ExternalSource, t.ExternalId })
                 .IsUnique()
-                .HasFilter("external_source IS NOT NULL");
+                .HasFilter("external_source IS NOT NULL AND deleted_at IS NULL");
 
             entity.HasOne(t => t.RecurringTask)
                 .WithMany(t => t.RecurringInstances)

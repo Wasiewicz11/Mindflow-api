@@ -119,20 +119,15 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
         }
     }
 
-    public async Task<bool> DeleteAsync(Guid id)
+    public async Task MoveToTrashAsync(TaskItem task, DateTimeOffset deletedAt)
     {
-        var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == id);
-        if (task is null) return false;
-
-        // Deleting a template is intentionally a series deletion. The UI offers "Wyłącz"
-        // separately for users who want to keep already generated work.
-        var generatedInstances = await db.Tasks
-            .Where(item => item.RecurringTaskId == id)
-            .ToListAsync();
-        if (generatedInstances.Count > 0) db.Tasks.RemoveRange(generatedInstances);
-        db.Tasks.Remove(task);
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.Tasks
+            .Where(item => item.RecurringTaskId == task.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.DeletedAt, deletedAt));
+        task.DeletedAt = deletedAt;
         await db.SaveChangesAsync();
-        return true;
+        await transaction.CommitAsync();
     }
 
     public async Task<IEnumerable<TaskItem>> GetAllForProjectAsync(Guid projectId)

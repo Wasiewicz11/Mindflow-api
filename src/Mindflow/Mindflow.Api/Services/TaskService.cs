@@ -340,8 +340,7 @@ public class TaskService(
 
         var spaceId = await taskRepository.GetSpaceIdForTaskAsync(task);
 
-        var deleted = await taskRepository.DeleteAsync(id);
-        if (!deleted) return false;
+        await taskRepository.MoveToTrashAsync(task, DateTimeOffset.UtcNow);
 
         await taskActivityService.RecordUserTaskEventAsync(
             TaskActivityEventType.TaskDeleted,

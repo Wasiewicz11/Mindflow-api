@@ -14,7 +14,8 @@ public interface ITaskRepository
     Task<Guid?> FindIdByExternalReferenceAsync(Guid userId, string source, string externalId, CancellationToken ct = default);
     Task<TaskItem?> CreateAsync(TaskItem task);
     Task<TaskItem?> UpdateAsync(TaskItem task);
-    Task<bool> DeleteAsync(Guid id);
+    /// <summary>Moves the task and the occurrences generated from it to the trash under one timestamp.</summary>
+    Task MoveToTrashAsync(TaskItem task, DateTimeOffset deletedAt);
     Task<IEnumerable<TaskItem>> GetAllForProjectAsync(Guid projectId);
     Task<IEnumerable<Guid>> GetAccessibleSpaceIdsAsync(Guid userId);
     Task<Guid?> GetSpaceIdForTaskAsync(TaskItem task);

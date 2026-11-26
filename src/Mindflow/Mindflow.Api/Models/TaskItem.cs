@@ -40,4 +40,6 @@ public class TaskItem
     [MaxLength(2048)]
     public string? ExternalUrl { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    /// <summary>Set while the task is in the trash; null for live tasks.</summary>
+    public DateTimeOffset? DeletedAt { get; set; }
 }
