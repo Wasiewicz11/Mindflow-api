@@ -34,7 +34,8 @@ public record UpdateTaskRequest(
     bool? IsCompleted = null,
     [Range(0, 10080)] int? ReminderMinutesBefore = null,
     bool ClearReminderMinutesBefore = false,
-    bool? ReminderDisabled = null);
+    bool? ReminderDisabled = null,
+    bool ClearProject = false);
 
 public record TaskExternalReference(string Source, string ExternalId, string? Url);
 
