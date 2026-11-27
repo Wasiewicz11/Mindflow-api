@@ -392,6 +392,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IDictationContextBuilder, DictationContextBuilder>();
         services.AddScoped<IDictationService, DictationService>();
         services.AddScoped<AgentContextBuilder>();
+        services.AddScoped<AgentPlanExecutor>();
         services.AddScoped<IAgentService, AgentService>();
         services.AddSingleton<NoteDictationQueue>();
         services.AddScoped<NoteDictationProcessor>();

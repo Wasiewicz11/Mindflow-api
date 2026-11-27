@@ -40,6 +40,14 @@ public class AgentController(IAgentService agentService) : ControllerBase
         return Ok(await agentService.PlanAsync(input, previousRunId, ct));
     }
 
+    [HttpPost("runs/{runId:guid}/apply")]
+    public async Task<IActionResult> Apply(Guid runId, [FromBody] AgentApplyRequest request, CancellationToken ct)
+        => Ok(await agentService.ApplyAsync(runId, request, ct));
+
+    [HttpPost("runs/{runId:guid}/undo")]
+    public async Task<IActionResult> Undo(Guid runId, CancellationToken ct)
+        => Ok(await agentService.UndoAsync(runId, ct));
+
     [HttpPost("runs/{runId:guid}/discard")]
     public async Task<IActionResult> Discard(Guid runId, CancellationToken ct)
     {

@@ -21,12 +21,15 @@ public class AgentService(
     IEnumerable<IDictationEngine> engines,
     IDictationQuota quota,
     AgentContextBuilder contextBuilder,
+    AgentPlanExecutor executor,
     ICurrentUserService currentUser,
     IOptions<AiOptions> options,
     ILogger<AgentService> logger) : IAgentService
 {
     public const int MaxActions = 30;
     public const int MaxCommand = 5000;
+    private static readonly TimeSpan ProposalLifetime = TimeSpan.FromHours(1);
+    private static readonly TimeSpan UndoWindow = TimeSpan.FromHours(24);
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -116,6 +119,66 @@ public class AgentService(
         run.Status = AiAgentRunStatus.Discarded;
         await db.SaveChangesAsync(ct);
     }
+
+    public async Task<AgentApplyResponse> ApplyAsync(Guid runId, AgentApplyRequest request, CancellationToken ct = default)
+    {
+        var userId = await EnsureEnabledAsync(ct);
+        var run = await FindAsync(userId, runId, ct);
+        if (request.ActionIds.Count == 0)
+            throw new BadRequestException("Zaznacz co najmniej jedną zmianę.");
+
+        var now = DateTimeOffset.UtcNow;
+        var claimed = run.CreatedAt >= now - ProposalLifetime && await db.AiAgentRuns
+            .Where(r => r.Id == run.Id && r.Status == AiAgentRunStatus.Proposed)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Status, AiAgentRunStatus.Applied)
+                .SetProperty(r => r.AppliedAt, now), ct) == 1;
+        if (!claimed)
+            throw new ConflictException("Propozycja wygasła, wyślij polecenie jeszcze raz");
+
+        var plan = JsonSerializer.Deserialize<AgentPlan>(run.PlanJson, Json)!;
+        var results = await executor.ApplyAsync(plan, request.ActionIds.ToHashSet(), CancellationToken.None);
+        await SaveResultsAsync(run.Id, new AgentRunResults(results));
+        LogResults("applied", results);
+
+        return new AgentApplyResponse(run.Id, results, results.Any(r => r.Status == AgentActionResultStatus.Applied));
+    }
+
+    public async Task<AgentUndoResponse> UndoAsync(Guid runId, CancellationToken ct = default)
+    {
+        var userId = await EnsureEnabledAsync(ct);
+        var run = await FindAsync(userId, runId, ct);
+
+        var now = DateTimeOffset.UtcNow;
+        var claimed = run.AppliedAt >= now - UndoWindow && run.ResultsJson is not null && await db.AiAgentRuns
+            .Where(r => r.Id == run.Id && r.Status == AiAgentRunStatus.Applied)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Status, AiAgentRunStatus.Undone)
+                .SetProperty(r => r.UndoneAt, now), ct) == 1;
+        if (!claimed)
+            throw new ConflictException("Tych zmian nie można już cofnąć.");
+
+        var plan = JsonSerializer.Deserialize<AgentPlan>(run.PlanJson, Json)!;
+        var stored = JsonSerializer.Deserialize<AgentRunResults>(run.ResultsJson!, Json)!;
+        var results = await executor.UndoAsync(plan, stored.Applied, CancellationToken.None);
+        await SaveResultsAsync(run.Id, stored with { Undone = results });
+        LogResults("undone", results);
+
+        return new AgentUndoResponse(results);
+    }
+
+    private async Task SaveResultsAsync(Guid runId, AgentRunResults results)
+    {
+        var json = JsonSerializer.Serialize(results, Json);
+        await db.AiAgentRuns.Where(r => r.Id == runId).ExecuteUpdateAsync(s => s.SetProperty(r => r.ResultsJson, json));
+    }
+
+    private void LogResults(string stage, IReadOnlyList<AgentActionResult> results) =>
+        logger.LogInformation("Agent run {Stage}: {Applied} applied, {Skipped} skipped, {Failed} failed.",
+            stage,
+            results.Count(r => r.Status == AgentActionResultStatus.Applied),
+            results.Count(r => r.Status == AgentActionResultStatus.Skipped),
+            results.Count(r => r.Status == AgentActionResultStatus.Failed));
 
     private async Task<Guid> EnsureEnabledAsync(CancellationToken ct)
     {
