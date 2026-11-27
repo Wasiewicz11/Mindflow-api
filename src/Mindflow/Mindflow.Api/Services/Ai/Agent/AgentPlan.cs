@@ -1,3 +1,4 @@
+using Mindflow.Api.Models.Dtos;
 using Mindflow.Api.Models.Enums;
 using TaskStatus = Mindflow.Api.Models.Enums.TaskStatus;
 
@@ -54,3 +55,6 @@ public record AgentAction
 public record AgentPlan(IReadOnlyList<AgentAction> Actions, IReadOnlyDictionary<string, Guid> Refs);
 
 public record AgentDraft(string Transcript, string Summary, IReadOnlyList<AgentAction> Actions, IReadOnlyList<string> Warnings);
+
+/// <summary>What is stored in <c>ai_agent_runs.results_json</c>.</summary>
+public record AgentRunResults(IReadOnlyList<AgentActionResult> Applied, IReadOnlyList<AgentActionResult>? Undone = null);

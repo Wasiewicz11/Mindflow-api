@@ -150,6 +150,9 @@ public class TaskService(
         if (request.ProjectId.HasValue && !await accessService.CanAccessProjectAsync(request.ProjectId.Value, userId))
             return null;
 
+        if (request.ClearProject && (request.ProjectId.HasValue || !accessService.CanUseInbox))
+            throw new BadRequestException("clearProject cannot be combined with projectId and needs inbox access.");
+
         var previousSpaceId = await taskRepository.GetSpaceIdForTaskAsync(task);
         var previousContent = task.Content;
         var previousDescription = task.Description;
@@ -181,6 +184,7 @@ public class TaskService(
         if (previousReminder != (task.DueDate, task.DueTime, task.ReminderMinutesBefore, task.ReminderDisabled))
             task.ReminderSnoozedUntil = null;
         if (request.ProjectId.HasValue) task.ProjectId = request.ProjectId;
+        else if (request.ClearProject) task.ProjectId = null;
         var requestedStatus = ResolveRequestedStatus(task.Status, request.Status, request.IsCompleted);
         if (requestedStatus.HasValue)
         {

@@ -26,3 +26,18 @@ public record AgentPlanResponse(
     string Source,
     AiUsageResponse Usage,
     bool Lite);
+
+public record AgentApplyRequest([Required] IReadOnlyList<int> ActionIds);
+
+public record AgentActionResult(
+    int Id,
+    AgentActionResultStatus Status,
+    string? Message,
+    Guid? TaskId,
+    Guid? ProjectId,
+    Guid? BlockId,
+    Guid? EntryId);
+
+public record AgentApplyResponse(Guid RunId, IReadOnlyList<AgentActionResult> Results, bool CanUndo);
+
+public record AgentUndoResponse(IReadOnlyList<AgentActionResult> Results);
