@@ -52,7 +52,7 @@ public record AgentAction
 }
 
 /// <summary>What is stored in <c>ai_agent_runs.plan_json</c>.</summary>
-public record AgentPlan(IReadOnlyList<AgentAction> Actions, IReadOnlyDictionary<string, Guid> Refs);
+public record AgentPlan(IReadOnlyList<AgentAction> Actions, IReadOnlyDictionary<string, Guid> Refs, IReadOnlyList<string>? Warnings = null);
 
 public record AgentDraft(string Transcript, string Summary, IReadOnlyList<AgentAction> Actions, IReadOnlyList<string> Warnings);
 

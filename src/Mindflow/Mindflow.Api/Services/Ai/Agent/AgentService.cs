@@ -28,8 +28,11 @@ public class AgentService(
 {
     public const int MaxActions = 30;
     public const int MaxCommand = 5000;
+    public const int MaxConversations = 100;
+    private const int MaxConversationRuns = 500;
     private static readonly TimeSpan ProposalLifetime = TimeSpan.FromHours(1);
     private static readonly TimeSpan UndoWindow = TimeSpan.FromHours(24);
+    private static readonly TimeSpan ConversationWindow = TimeSpan.FromDays(90);
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -86,7 +89,7 @@ public class AgentService(
             Summary = Clip(draft.Summary, 2000),
             Provider = credentials.Provider,
             Model = Clip(result.Model, 100),
-            PlanJson = JsonSerializer.Serialize(new AgentPlan(draft.Actions, context.RefMap()), Json),
+            PlanJson = JsonSerializer.Serialize(new AgentPlan(draft.Actions, context.RefMap(), draft.Warnings), Json),
             PreviousRunId = previous?.Id
         };
         db.AiAgentRuns.Add(run);
@@ -102,7 +105,7 @@ public class AgentService(
             run.Id,
             transcript,
             draft.Summary,
-            draft.Actions.Select(a => new AgentActionResponse(a.Id, a.Kind, a.Title, a.TaskId, a.ProjectId, a.DependsOn, a.Changes)).ToList(),
+            draft.Actions.Select(ToResponse).ToList(),
             draft.Warnings,
             credentials.Provider,
             result.Model,
@@ -167,6 +170,92 @@ public class AgentService(
 
         return new AgentUndoResponse(results);
     }
+
+    public async Task<IReadOnlyList<AgentConversationResponse>> ListConversationsAsync(int limit, CancellationToken ct = default)
+    {
+        var userId = await EnsureEnabledAsync(ct);
+        if (limit is < 1 or > MaxConversations)
+            throw new BadRequestException($"Limit musi być od 1 do {MaxConversations}.");
+
+        return AgentConversations.Group(await RecentRunsAsync(userId, ct))
+            .Select(conversation => AgentConversations.Summarize(conversation.Key, conversation))
+            .OrderByDescending(conversation => conversation.UpdatedAt)
+            .Take(limit)
+            .ToList();
+    }
+
+    public async Task<AgentConversationDetailResponse> GetConversationAsync(Guid conversationId, CancellationToken ct = default)
+    {
+        var userId = await EnsureEnabledAsync(ct);
+        var ids = await ConversationRunIdsAsync(userId, conversationId, ct);
+        var runs = await db.AiAgentRuns.AsNoTracking()
+            .Where(r => r.UserId == userId && ids.Contains(r.Id))
+            .OrderBy(r => r.CreatedAt)
+            .ToListAsync(ct);
+
+        var now = DateTimeOffset.UtcNow;
+        return new AgentConversationDetailResponse(conversationId, runs.Select(run => ToTurn(run, now)).ToList());
+    }
+
+    public async Task DeleteConversationAsync(Guid conversationId, CancellationToken ct = default)
+    {
+        var userId = await EnsureEnabledAsync(ct);
+        var ids = await ConversationRunIdsAsync(userId, conversationId, ct);
+        var deleted = await db.AiAgentRuns.Where(r => r.UserId == userId && ids.Contains(r.Id)).ExecuteDeleteAsync(ct);
+        logger.LogInformation("Agent conversation deleted with {Runs} runs.", deleted);
+    }
+
+    private Task<List<AiAgentRun>> RecentRunsAsync(Guid userId, CancellationToken ct)
+    {
+        var since = DateTimeOffset.UtcNow - ConversationWindow;
+        return db.AiAgentRuns.AsNoTracking()
+            .Where(r => r.UserId == userId && r.CreatedAt >= since)
+            .OrderByDescending(r => r.CreatedAt)
+            .Take(MaxConversationRuns)
+            .Select(r => new AiAgentRun
+            {
+                Id = r.Id,
+                UserId = r.UserId,
+                CreatedAt = r.CreatedAt,
+                Status = r.Status,
+                InputKind = r.InputKind,
+                Command = r.Command,
+                ResultsJson = r.ResultsJson,
+                AppliedAt = r.AppliedAt,
+                UndoneAt = r.UndoneAt,
+                PreviousRunId = r.PreviousRunId
+            })
+            .ToListAsync(ct);
+    }
+
+    private async Task<List<Guid>> ConversationRunIdsAsync(Guid userId, Guid conversationId, CancellationToken ct)
+    {
+        var ids = AgentConversations.Group(await RecentRunsAsync(userId, ct))[conversationId].Select(r => r.Id).ToList();
+        return ids.Count > 0 ? ids : throw new NotFoundException("Nie znaleziono rozmowy z agentem.");
+    }
+
+    private static AgentConversationTurnResponse ToTurn(AiAgentRun run, DateTimeOffset now)
+    {
+        var plan = JsonSerializer.Deserialize<AgentPlan>(run.PlanJson, Json)!;
+        var results = run.ResultsJson is null ? null : JsonSerializer.Deserialize<AgentRunResults>(run.ResultsJson, Json);
+        return new AgentConversationTurnResponse(
+            run.Id,
+            run.CreatedAt,
+            run.Command,
+            run.InputKind,
+            run.Summary,
+            run.Status,
+            plan.Actions.Select(ToResponse).ToList(),
+            plan.Warnings ?? [],
+            results?.Applied,
+            results?.Undone,
+            run.Status == AiAgentRunStatus.Proposed && run.CreatedAt >= now - ProposalLifetime,
+            run.Status == AiAgentRunStatus.Applied && run.AppliedAt >= now - UndoWindow
+                && results?.Applied.Any(r => r.Status == AgentActionResultStatus.Applied) == true);
+    }
+
+    private static AgentActionResponse ToResponse(AgentAction action) =>
+        new(action.Id, action.Kind, action.Title, action.TaskId, action.ProjectId, action.DependsOn, action.Changes);
 
     private async Task SaveResultsAsync(Guid runId, AgentRunResults results)
     {

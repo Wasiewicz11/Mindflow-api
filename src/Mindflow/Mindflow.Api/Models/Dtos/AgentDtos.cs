@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using Mindflow.Api.Models.Enums;
 using Mindflow.Api.Services.Ai.Agent;
 
@@ -41,3 +42,21 @@ public record AgentActionResult(
 public record AgentApplyResponse(Guid RunId, IReadOnlyList<AgentActionResult> Results, bool CanUndo);
 
 public record AgentUndoResponse(IReadOnlyList<AgentActionResult> Results);
+
+public record AgentConversationResponse(Guid Id, string Title, DateTimeOffset UpdatedAt, Guid LastRunId, int Turns, int AppliedChanges);
+
+public record AgentConversationTurnResponse(
+    Guid RunId,
+    DateTimeOffset CreatedAt,
+    string Command,
+    AiAgentInputKind InputKind,
+    string Summary,
+    AiAgentRunStatus Status,
+    IReadOnlyList<AgentActionResponse> Actions,
+    IReadOnlyList<string> Warnings,
+    IReadOnlyList<AgentActionResult>? Results,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AgentActionResult>? UndoResults,
+    bool CanApply,
+    bool CanUndo);
+
+public record AgentConversationDetailResponse(Guid Id, IReadOnlyList<AgentConversationTurnResponse> Turns);
