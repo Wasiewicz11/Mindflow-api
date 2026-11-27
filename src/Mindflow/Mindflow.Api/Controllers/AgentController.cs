@@ -54,4 +54,19 @@ public class AgentController(IAgentService agentService) : ControllerBase
         await agentService.DiscardAsync(runId, ct);
         return NoContent();
     }
+
+    [HttpGet("conversations")]
+    public async Task<IActionResult> Conversations(CancellationToken ct, [FromQuery] int limit = 30)
+        => Ok(await agentService.ListConversationsAsync(limit, ct));
+
+    [HttpGet("conversations/{conversationId:guid}")]
+    public async Task<IActionResult> Conversation(Guid conversationId, CancellationToken ct)
+        => Ok(await agentService.GetConversationAsync(conversationId, ct));
+
+    [HttpDelete("conversations/{conversationId:guid}")]
+    public async Task<IActionResult> DeleteConversation(Guid conversationId, CancellationToken ct)
+    {
+        await agentService.DeleteConversationAsync(conversationId, ct);
+        return NoContent();
+    }
 }

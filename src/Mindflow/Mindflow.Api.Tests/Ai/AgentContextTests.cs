@@ -81,7 +81,8 @@ public class AgentContextTests(AiApiFactory factory) : IClassFixture<AiApiFactor
     public void Correction_brings_the_previous_command_and_summary()
     {
         var context = new AgentContext(new DateOnly(2026, 11, 26), new TimeOnly(9, 0), TimeZoneInfo.Utc, [], [], []);
-        var prompts = new AgentPrompts(context, new AgentPreviousCommand("przesuń wszystko na jutro", "Przesuwam 3 zadania."));
+        var prompts = new AgentPrompts(context, new AgentHistory(
+            [new AgentTurn("przesuń wszystko na jutro", "Przesuwam 3 zadania.", "czeka na zatwierdzenie")], Correction: true));
 
         var prompt = prompts.SystemInstruction(Dictation(context), audio: false);
 
@@ -89,6 +90,29 @@ public class AgentContextTests(AiApiFactory factory) : IClassFixture<AiApiFactor
         Assert.Contains("piątek 2026-11-27 (jutro)", prompt);
         Assert.Contains("<<<przesuń wszystko na jutro>>>", prompt);
         Assert.Contains("<<<Przesuwam 3 zadania.>>>", prompt);
+        Assert.Contains("nowe polecenie ją poprawia", prompt);
+    }
+
+    [Fact]
+    public void Continuation_lists_earlier_turns_with_their_outcome()
+    {
+        var context = new AgentContext(new DateOnly(2026, 11, 26), new TimeOnly(9, 0), TimeZoneInfo.Utc, [], [], []);
+        var prompts = new AgentPrompts(context, new AgentHistory(
+            [
+                new AgentTurn("dodaj kupić mleko", "Dodam zadanie.", "zatwierdzono 1 z 1 zmiany"),
+                new AgentTurn("przesuń je na jutro", "Przesunę mleko na jutro.", "cofnięto")
+            ],
+            Correction: false));
+
+        var prompt = prompts.SystemInstruction(Dictation(context), audio: false);
+
+        Assert.Contains("1. Polecenie: <<<dodaj kupić mleko>>>", prompt);
+        Assert.Contains("Wynik: zatwierdzono 1 z 1 zmiany.", prompt);
+        Assert.Contains("2. Polecenie: <<<przesuń je na jutro>>>", prompt);
+        Assert.Contains("Twoje podsumowanie: <<<Przesunę mleko na jutro.>>>", prompt);
+        Assert.Contains("Wynik: cofnięto.", prompt);
+        Assert.Contains("To kolejne polecenie w tej rozmowie.", prompt);
+        Assert.DoesNotContain("nowe polecenie ją poprawia", prompt);
     }
 
     private async Task<AgentContext> BuildAsync(Guid userId)
