@@ -64,7 +64,7 @@ public class AgentService(
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw AiProviderErrors.Timeout();
+            throw new AiProviderException("AI nie odpowiedziało na czas. Spróbuj jeszcze raz.", StatusCodes.Status504GatewayTimeout, retryable: true);
         }
         catch (HttpRequestException ex)
         {

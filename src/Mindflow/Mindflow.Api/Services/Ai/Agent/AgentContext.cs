@@ -12,7 +12,8 @@ public record AgentProject(
     string Name,
     Guid StatusTemplateId,
     Guid? StatusId,
-    IReadOnlyList<AgentStatusOption> Statuses)
+    IReadOnlyList<AgentStatusOption> Statuses,
+    string? SpaceName = null)
 {
     public string? StatusName => Statuses.FirstOrDefault(s => s.Id == StatusId)?.Name;
 }

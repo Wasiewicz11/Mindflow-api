@@ -69,7 +69,7 @@ public sealed class AgentPrompts(AgentContext context, AgentPreviousCommand? pre
             9. „Zrobione”, „skończyłem X” → UpdateTask ze status Completed.
             10. priority: P1 = pilne, P2 = ważne, P3 = zwykłe, P4 = opcjonalne. Zmieniaj priorytet tylko na prośbę użytkownika.
             11. W każdej akcji wypełnij tylko pola jej rodzaju; pozostałe ustaw na null, false albo pustą listę. Nie twórz akcji, które niczego nie zmieniają. Najwyżej 30 akcji.
-            12. summary: 1–2 krótkie zdania po polsku: co proponujesz i czego nie zrobisz. Gdy polecenie jest niejasne albo nie ma czego zmienić, zwróć pustą listę actions, a w summary zadaj krótkie pytanie albo wyjaśnij dlaczego.
+            12. summary: 1–2 krótkie zdania po polsku w formie propozycji, w czasie przyszłym (np. „Przesunę 2 zadania na jutro, fakturę zostawiam na dziś.”): co proponujesz i czego nie zrobisz. Nigdy nie pisz, że coś już zostało zrobione, bo nic nie zmieni się bez zatwierdzenia. W summary nie używaj oznaczeń T#, P# ani N#, tylko nazw zadań i projektów; przy projektach o tej samej nazwie dopisz nazwę przestrzeni. Gdy polecenie jest niejasne albo nie ma czego zmienić, zwróć pustą listę actions, a w summary zadaj krótkie pytanie albo wyjaśnij dlaczego.
             13. {transcriptRule}
             Odpowiedz wyłącznie JSON-em zgodnym ze schematem.
             """;
@@ -164,7 +164,7 @@ public sealed class AgentPrompts(AgentContext context, AgentPreviousCommand? pre
     {
         var lines = new StringBuilder("Projekty (ref, nazwa, obecny status, statusy do wyboru):");
         foreach (var project in context.Projects)
-            Line(lines, new { @ref = project.Ref, name = project.Name, status = project.StatusName, statuses = project.Statuses.Count == 0 ? null : project.Statuses.Select(s => s.Name) });
+            Line(lines, new { @ref = project.Ref, name = project.Name, space = project.SpaceName, status = project.StatusName, statuses = project.Statuses.Count == 0 ? null : project.Statuses.Select(s => s.Name) });
 
         lines.Append("\nOtwarte zadania (ref, tytuł, projekt, status, priorytet, termin, godzina, estymata w godzinach):");
         foreach (var task in context.Tasks)

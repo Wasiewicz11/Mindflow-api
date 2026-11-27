@@ -47,7 +47,7 @@ public class AgentContextTests(AiApiFactory factory) : IClassFixture<AiApiFactor
 
         Assert.Equal(["Telefon do klienta", "Bez terminu"], context.Tasks.Select(t => t.Title));
         Assert.Contains("{\"ref\":\"T1\",\"title\":\"Telefon do klienta\",\"project\":\"P1\",\"status\":\"NotStarted\",\"priority\":\"P3\"", prompt);
-        Assert.Contains("{\"ref\":\"P1\",\"name\":\"Rendmark\",\"statuses\":[\"W toku\",\"Wstrzymany\",\"Zakończony\"]}", prompt);
+        Assert.Contains($"{{\"ref\":\"P1\",\"name\":\"Rendmark\",\"space\":\"{space.Name}\",\"statuses\":[\"W toku\",\"Wstrzymany\",\"Zakończony\"]}}", prompt);
         Assert.Contains($"{{\"date\":\"{today:yyyy-MM-dd}\",\"start\":\"10:00\",\"end\":\"11:00\",\"task\":\"T1\"}}", prompt);
         Assert.Contains($"{{\"date\":\"{today:yyyy-MM-dd}\",\"start\":\"13:00\",\"end\":\"13:30\"}}", prompt);
         foreach (var hidden in new[] { "SEKRETNY OPIS", "Tajne podzadanie", "Prywatne spotkanie", "Wizyta u lekarza", "Wpis z dziennika", "Stare zadanie", "Odległe zadanie", "Zrobione zadanie", "Zadanie w koszu", "Cudze zadanie", user.Email, "Test User" })

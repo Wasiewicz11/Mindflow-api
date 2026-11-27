@@ -30,6 +30,10 @@ public class AgentContextBuilder(MindflowDbContext db, IProjectRepository projec
             .Where(o => templateIds.Contains(o.TemplateId))
             .OrderBy(o => o.SortOrder)
             .ToListAsync(ct);
+        var spaceIds = projects.Where(p => p.SpaceId != null).Select(p => p.SpaceId!.Value).Distinct().ToList();
+        var spaceNames = await db.Spaces.AsNoTracking()
+            .Where(s => spaceIds.Contains(s.Id))
+            .ToDictionaryAsync(s => s.Id, s => s.Name, ct);
         var agentProjects = projects
             .Select((p, i) => new AgentProject(
                 $"P{i + 1}",
@@ -38,7 +42,8 @@ public class AgentContextBuilder(MindflowDbContext db, IProjectRepository projec
                 p.Name,
                 p.StatusTemplateId,
                 p.StatusId,
-                options.Where(o => o.TemplateId == p.StatusTemplateId).Select(o => new AgentStatusOption(o.Id, o.Name)).ToList()))
+                options.Where(o => o.TemplateId == p.StatusTemplateId).Select(o => new AgentStatusOption(o.Id, o.Name)).ToList(),
+                p.SpaceId is Guid spaceId ? spaceNames.GetValueOrDefault(spaceId) : null))
             .ToList();
 
         var open = db.Tasks.AsNoTracking()
