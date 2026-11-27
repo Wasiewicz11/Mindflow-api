@@ -92,8 +92,84 @@ public class AgentPlanApiTests(AgentApiFactory factory) : IClassFixture<AgentApi
 
         Assert.Contains("<<<przesuń wszystko na jutro>>>", factory.Engine.LastPrompt);
         Assert.Contains("<<<Przesuwam 3 zadania.>>>", factory.Engine.LastPrompt);
+        Assert.Contains("nowe polecenie ją poprawia", factory.Engine.LastPrompt);
         Assert.Equal(AiAgentRunStatus.Discarded, (await factory.GetRunAsync(first.RunId)).Status);
         Assert.Equal(first.RunId, (await factory.GetRunAsync(second.RunId)).PreviousRunId);
+    }
+
+    [LocalDatabaseFact]
+    public async Task Continuation_after_an_applied_run_keeps_it_and_its_undo()
+    {
+        var user = await factory.CreateAgentUserAsync();
+        using var client = factory.CreateUserClient(user.Id);
+        var space = await factory.CreateSpaceAsync(user.Id);
+        await factory.CreateProjectAsync(user.Id, "Rendmark", space.Id);
+        factory.Engine.Respond("""{"transcript":"","summary":"Zapiszę wpis.","actions":[{"kind":"AddProjectNote","projectRef":"P1","content":"Czekamy na klienta."}]}""");
+        var first = await PlanAsync(client, new AgentPlanRequest("zapisz w Rendmarku, że czekamy na klienta", null));
+        await ApplyAsync(client, first.RunId, 0);
+
+        factory.Engine.Respond("""{"transcript":"","summary":"Dopiszę termin.","actions":[]}""");
+        var second = await PlanAsync(client, new AgentPlanRequest("dopisz jeszcze, że do piątku", first.RunId));
+
+        Assert.Contains("1. Polecenie: <<<zapisz w Rendmarku, że czekamy na klienta>>>", factory.Engine.LastPrompt);
+        Assert.Contains("Wynik: zatwierdzono 1 z 1 zmiany.", factory.Engine.LastPrompt);
+        Assert.Contains("To kolejne polecenie w tej rozmowie.", factory.Engine.LastPrompt);
+        Assert.DoesNotContain("nowe polecenie ją poprawia", factory.Engine.LastPrompt);
+        Assert.Equal(AiAgentRunStatus.Applied, (await factory.GetRunAsync(first.RunId)).Status);
+        Assert.Equal(first.RunId, (await factory.GetRunAsync(second.RunId)).PreviousRunId);
+
+        var undo = await client.PostAsync($"/ai/agent/runs/{first.RunId}/undo", null);
+
+        Assert.Equal(HttpStatusCode.OK, undo.StatusCode);
+        Assert.Equal(AiAgentRunStatus.Undone, (await factory.GetRunAsync(first.RunId)).Status);
+        Assert.Equal(AiAgentRunStatus.Proposed, (await factory.GetRunAsync(second.RunId)).Status);
+    }
+
+    [LocalDatabaseFact]
+    public async Task Prompt_brings_the_last_six_turns_of_the_conversation_without_ids()
+    {
+        var user = await factory.CreateAgentUserAsync();
+        using var client = factory.CreateUserClient(user.Id);
+        var space = await factory.CreateSpaceAsync(user.Id);
+        await factory.CreateProjectAsync(user.Id, "Rendmark", space.Id);
+        const string note = """{"kind":"AddProjectNote","projectRef":"P1","content":"Wpis."}""";
+        Guid? previous = null;
+
+        async Task<Guid> TurnAsync(int step, params string[] actions)
+        {
+            factory.Engine.Respond($$"""{"transcript":"","summary":"podsumowanie {{step}}","actions":[{{string.Join(',', actions)}}]}""");
+            previous = (await PlanAsync(client, new AgentPlanRequest($"krok {step}", previous))).RunId;
+            return previous.Value;
+        }
+
+        await TurnAsync(1, note);
+        await ApplyAsync(client, await TurnAsync(2, note), 0);
+        await ApplyAsync(client, await TurnAsync(3, note, note), 1);
+        var undone = await TurnAsync(4, note);
+        await ApplyAsync(client, undone, 0);
+        (await client.PostAsync($"/ai/agent/runs/{undone}/undo", null)).EnsureSuccessStatusCode();
+        (await client.PostAsync($"/ai/agent/runs/{await TurnAsync(5, note)}/discard", null)).EnsureSuccessStatusCode();
+        await TurnAsync(6);
+        await TurnAsync(7, note);
+        await TurnAsync(8);
+
+        var prompt = factory.Engine.LastPrompt!;
+        var turns = Regex.Matches(prompt, @"\d\. Polecenie: <<<(krok \d)>>>\s+Twoje podsumowanie: <<<(podsumowanie \d)>>>\s+Wynik: ([^.\n]+)\.")
+            .Select(m => $"{m.Groups[1].Value} | {m.Groups[2].Value} | {m.Groups[3].Value}");
+
+        Assert.Equal(
+            [
+                "krok 2 | podsumowanie 2 | zatwierdzono 1 z 1 zmiany",
+                "krok 3 | podsumowanie 3 | zatwierdzono 1 z 2 zmian",
+                "krok 4 | podsumowanie 4 | cofnięto",
+                "krok 5 | podsumowanie 5 | odrzucono",
+                "krok 6 | podsumowanie 6 | bez propozycji zmian",
+                "krok 7 | podsumowanie 7 | czeka na zatwierdzenie"
+            ],
+            turns);
+        Assert.DoesNotContain("krok 1", prompt);
+        Assert.Contains("nowe polecenie ją poprawia", prompt);
+        Assert.DoesNotMatch(Guids, prompt);
     }
 
     [LocalDatabaseFact]
@@ -178,6 +254,12 @@ public class AgentPlanApiTests(AgentApiFactory factory) : IClassFixture<AgentApi
         var response = await client.PostAsJsonAsync(Plan, request, MindflowApiFactory.Json);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<AgentPlanResponse>(MindflowApiFactory.Json))!;
+    }
+
+    private static async Task ApplyAsync(HttpClient client, Guid runId, params int[] actionIds)
+    {
+        var response = await client.PostAsJsonAsync($"/ai/agent/runs/{runId}/apply", new AgentApplyRequest(actionIds), MindflowApiFactory.Json);
+        response.EnsureSuccessStatusCode();
     }
 
     private static async Task<TaskDetailResponse> CreateTaskAsync(HttpClient client, CreateTaskRequest request)

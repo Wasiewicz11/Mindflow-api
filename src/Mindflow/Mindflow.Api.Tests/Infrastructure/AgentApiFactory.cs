@@ -13,6 +13,11 @@ public class AgentApiFactory : AiApiFactory
 {
     public FakeDictationEngine Engine { get; } = new();
 
+    protected override IReadOnlyDictionary<string, string> Settings => new Dictionary<string, string>(base.Settings)
+    {
+        ["Ai:Dictation:DailyLimit"] = "50"
+    };
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);

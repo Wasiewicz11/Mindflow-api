@@ -43,6 +43,7 @@ public class AgentService(
         var userId = await EnsureEnabledAsync(ct);
         Validate(input);
         var previous = previousRunId is Guid id ? await FindAsync(userId, id, ct) : null;
+        var history = previous is null ? null : await HistoryAsync(userId, previous, ct);
 
         var resolved = (await resolver.ResolveAsync(userId, ct)).FirstOrDefault()
             ?? throw new ServiceUnavailableException("AI nie jest skonfigurowane. Dodaj klucz w Ustawieniach → AI.");
@@ -52,7 +53,7 @@ public class AgentService(
             ?? throw new ServiceUnavailableException("Ten dostawca AI nie obsługuje agenta.");
 
         var context = await contextBuilder.BuildAsync(userId, ct);
-        var prompts = new AgentPrompts(context, previous is null ? null : new AgentPreviousCommand(previous.Command, previous.Summary));
+        var prompts = new AgentPrompts(context, history);
         var started = Stopwatch.GetTimestamp();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds));
@@ -187,6 +188,18 @@ public class AgentService(
         return settings?.AgentEnabled == true
             ? userId
             : throw new ForbiddenException("Agent AI jest wyłączony. Włącz go w Ustawieniach → AI.");
+    }
+
+    private async Task<AgentHistory> HistoryAsync(Guid userId, AiAgentRun previous, CancellationToken ct)
+    {
+        var runs = new List<AiAgentRun> { previous };
+        while (runs.Count < AgentHistory.MaxTurns
+               && runs[^1].PreviousRunId is Guid earlierId
+               && await db.AiAgentRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == earlierId && r.UserId == userId, ct) is { } earlier)
+            runs.Add(earlier);
+
+        runs.Reverse();
+        return new AgentHistory(runs.Select(AgentConversations.Turn).ToList(), previous.Status == AiAgentRunStatus.Proposed);
     }
 
     private async Task<AiAgentRun> FindAsync(Guid userId, Guid runId, CancellationToken ct) =>
