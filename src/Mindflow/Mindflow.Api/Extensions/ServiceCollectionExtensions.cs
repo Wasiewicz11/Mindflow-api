@@ -20,6 +20,7 @@ using Mindflow.Api.Models.Enums;
 using Mindflow.Api.Repositories;
 using Mindflow.Api.Services;
 using Mindflow.Api.Services.Ai;
+using Mindflow.Api.Services.Ai.Agent;
 using Mindflow.Api.Services.Ai.Dictation;
 using Mindflow.Api.Services.Ai.Providers;
 using Mindflow.Api.Services.GoogleCalendar;
@@ -390,6 +391,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IDictationQuota, DictationQuota>();
         services.AddScoped<IDictationContextBuilder, DictationContextBuilder>();
         services.AddScoped<IDictationService, DictationService>();
+        services.AddScoped<AgentContextBuilder>();
         services.AddSingleton<NoteDictationQueue>();
         services.AddScoped<NoteDictationProcessor>();
         if (config.GetValue("Notes:Dictation:WorkerEnabled", true))

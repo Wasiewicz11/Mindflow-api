@@ -17,12 +17,14 @@ public record AiSettingsResponse(
     string ActiveSource,
     IReadOnlyDictionary<string, string> DefaultModels,
     AiUsageResponse Dictation,
-    AiUsageResponse Suggestions);
+    AiUsageResponse Suggestions,
+    bool AgentEnabled);
 
 public record UpdateAiSettingsRequest(
     AiProvider Provider,
     [MaxLength(300)] string? ApiKey,
-    [MaxLength(100)] string? Model);
+    [MaxLength(100)] string? Model,
+    bool? AgentEnabled = null);
 
 public record TestAiConnectionRequest(
     AiProvider? Provider,

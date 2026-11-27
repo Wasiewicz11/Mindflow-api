@@ -73,6 +73,25 @@ public class AiSettingsApiTests(AiApiFactory factory) : IClassFixture<AiApiFacto
     }
 
     [LocalDatabaseFact]
+    public async Task Agent_is_off_by_default_and_saving_without_the_flag_keeps_it()
+    {
+        var (client, _) = await CreateClientAsync();
+        var initial = await client.GetFromJsonAsync<AiSettingsResponse>(Settings, MindflowApiFactory.Json);
+
+        var enabled = await (await client.PutAsJsonAsync(Settings, new UpdateAiSettingsRequest(AiProvider.Gemini, null, null, true), MindflowApiFactory.Json))
+            .Content.ReadFromJsonAsync<AiSettingsResponse>(MindflowApiFactory.Json);
+        var kept = await (await client.PutAsJsonAsync(Settings, new UpdateAiSettingsRequest(AiProvider.Gemini, null, "gemini-3.8-flash"), MindflowApiFactory.Json))
+            .Content.ReadFromJsonAsync<AiSettingsResponse>(MindflowApiFactory.Json);
+        var disabled = await (await client.PutAsJsonAsync(Settings, new UpdateAiSettingsRequest(AiProvider.Gemini, null, null, false), MindflowApiFactory.Json))
+            .Content.ReadFromJsonAsync<AiSettingsResponse>(MindflowApiFactory.Json);
+
+        Assert.False(initial!.AgentEnabled);
+        Assert.True(enabled!.AgentEnabled);
+        Assert.True(kept!.AgentEnabled);
+        Assert.False(disabled!.AgentEnabled);
+    }
+
+    [LocalDatabaseFact]
     public async Task Invalid_model_name_is_rejected()
     {
         var (client, _) = await CreateClientAsync();
