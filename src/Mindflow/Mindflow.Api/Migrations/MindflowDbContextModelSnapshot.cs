@@ -2319,6 +2319,10 @@ namespace Mindflow.Api.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("provider");
 
+                    b.Property<bool>("SuggestionsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("suggestions_enabled");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
