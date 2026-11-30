@@ -37,4 +37,29 @@ public class SuggestionsAiApiTests(AiApiFactory factory) : IClassFixture<AiApiFa
         Assert.Equal("Domknij raport", Assert.Single(pending!).Title);
         Assert.Equal(task.Id, pending![0].Actions.Single().TaskId);
     }
+
+    [LocalDatabaseFact]
+    public async Task Daily_job_skips_users_who_turned_suggestions_off()
+    {
+        var on = await factory.CreateUserAsync();
+        var off = await factory.CreateUserAsync();
+        using var onClient = factory.CreateUserClient(on.Id);
+        using var offClient = factory.CreateUserClient(off.Id);
+        foreach (var client in new[] { onClient, offClient })
+            await client.PostAsJsonAsync("/tasks", new { content = "Raport kwartalny", priority = "P2", dueDate = "2026-10-20" }, MindflowApiFactory.Json);
+        await offClient.PutAsJsonAsync("/ai/settings", new UpdateAiSettingsRequest(AiProvider.Gemini, null, null, SuggestionsEnabled: false), MindflowApiFactory.Json);
+        factory.Ai.Respond((_, _) =>
+        {
+            var answer = """{"suggestions":[{"title":"Domknij raport","body":"Raport jest po terminie.","actions":[{"taskRef":1,"actionType":"ChangePriority","payload":{"priority":"P1"}}]}]}""";
+            return FakeAiHandler.Json(JsonSerializer.Serialize(new { candidates = new[] { new { content = new { parts = new[] { new { text = answer } } } } } }));
+        });
+
+        using var job = factory.CreateClient();
+        job.DefaultRequestHeaders.Add("X-Job-Key", AiApiFactory.JobKey);
+        var response = await job.PostAsync("/internal/jobs/daily-suggestions", null);
+
+        response.EnsureSuccessStatusCode();
+        Assert.Single((await onClient.GetFromJsonAsync<List<SuggestionResponse>>("/suggestions", MindflowApiFactory.Json))!);
+        Assert.Empty((await offClient.GetFromJsonAsync<List<SuggestionResponse>>("/suggestions", MindflowApiFactory.Json))!);
+    }
 }

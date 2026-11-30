@@ -8,6 +8,7 @@ namespace Mindflow.Api.Tests.Infrastructure;
 public class AiApiFactory : MindflowApiFactory
 {
     public const string ServerGeminiKey = "server-gemini-key-0000";
+    public const string JobKey = "jobs-test-key-0000";
 
     public FakeAiHandler Ai { get; } = new();
 
@@ -18,7 +19,8 @@ public class AiApiFactory : MindflowApiFactory
         ["Ai:Gemini:Model"] = "gemini-3.5-flash",
         ["Ai:Dictation:DailyLimit"] = "3",
         ["Ai:Dictation:LiteDailyLimit"] = "2",
-        ["Ai:Dictation:PermitsPerMinute"] = "100"
+        ["Ai:Dictation:PermitsPerMinute"] = "100",
+        ["Jobs:ApiKey"] = JobKey
     };
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
