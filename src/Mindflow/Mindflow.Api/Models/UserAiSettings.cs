@@ -19,6 +19,8 @@ public class UserAiSettings
 
     public bool AgentEnabled { get; set; }
 
+    public bool SuggestionsEnabled { get; set; } = true;
+
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 

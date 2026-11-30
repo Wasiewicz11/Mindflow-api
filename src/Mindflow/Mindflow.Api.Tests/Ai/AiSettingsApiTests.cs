@@ -92,6 +92,26 @@ public class AiSettingsApiTests(AiApiFactory factory) : IClassFixture<AiApiFacto
     }
 
     [LocalDatabaseFact]
+    public async Task Suggestions_are_on_by_default_and_saving_without_the_flag_keeps_them_off()
+    {
+        var (client, _) = await CreateClientAsync();
+        var initial = await client.GetFromJsonAsync<AiSettingsResponse>(Settings, MindflowApiFactory.Json);
+
+        var disabled = await (await client.PutAsJsonAsync(Settings, new UpdateAiSettingsRequest(AiProvider.Gemini, null, null, SuggestionsEnabled: false), MindflowApiFactory.Json))
+            .Content.ReadFromJsonAsync<AiSettingsResponse>(MindflowApiFactory.Json);
+        var kept = await (await client.PutAsJsonAsync(Settings, new UpdateAiSettingsRequest(AiProvider.Gemini, null, null, AgentEnabled: true), MindflowApiFactory.Json))
+            .Content.ReadFromJsonAsync<AiSettingsResponse>(MindflowApiFactory.Json);
+        var enabled = await (await client.PutAsJsonAsync(Settings, new UpdateAiSettingsRequest(AiProvider.Gemini, null, null, SuggestionsEnabled: true), MindflowApiFactory.Json))
+            .Content.ReadFromJsonAsync<AiSettingsResponse>(MindflowApiFactory.Json);
+
+        Assert.True(initial!.SuggestionsEnabled);
+        Assert.False(disabled!.SuggestionsEnabled);
+        Assert.False(kept!.SuggestionsEnabled);
+        Assert.True(kept.AgentEnabled);
+        Assert.True(enabled!.SuggestionsEnabled);
+    }
+
+    [LocalDatabaseFact]
     public async Task Invalid_model_name_is_rejected()
     {
         var (client, _) = await CreateClientAsync();

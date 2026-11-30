@@ -46,6 +46,7 @@ public class AiSettingsService(
         settings.Provider = request.Provider;
         settings.Model = model;
         if (request.AgentEnabled is bool agentEnabled) settings.AgentEnabled = agentEnabled;
+        if (request.SuggestionsEnabled is bool suggestionsEnabled) settings.SuggestionsEnabled = suggestionsEnabled;
         if (apiKey is not null)
         {
             settings.ApiKeyEncrypted = protector.Protect(userId, apiKey);
@@ -133,7 +134,8 @@ public class AiSettingsService(
             },
             new AiUsageResponse(dictationUsed, ownKey ? _options.Dictation.OwnKeyDailyLimit : _options.Dictation.DailyLimit),
             new AiUsageResponse(suggestionsUsed, ownKey ? _options.OwnKeyManualAiDailyLimit : _options.ManualAiDailyLimit),
-            settings?.AgentEnabled ?? false);
+            settings?.AgentEnabled ?? false,
+            settings?.SuggestionsEnabled ?? true);
     }
 
     private AiProvider? ServerProvider()

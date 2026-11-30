@@ -21,7 +21,10 @@ public class InternalJobsController(
     {
         if (!IsAuthorized(jobKey)) return Unauthorized();
 
-        var userIds = await db.Users.Select(u => u.Id).ToListAsync();
+        var userIds = await db.Users
+            .Where(u => !db.UserAiSettings.Any(s => s.UserId == u.Id && !s.SuggestionsEnabled))
+            .Select(u => u.Id)
+            .ToListAsync();
         var totalCreated = 0;
 
         foreach (var userId in userIds)
