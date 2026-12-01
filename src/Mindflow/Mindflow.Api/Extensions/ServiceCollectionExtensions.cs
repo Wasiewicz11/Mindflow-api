@@ -163,6 +163,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IProjectRepository, ProjectRepository>();
         services.AddScoped<IProjectTagRepository, ProjectTagRepository>();
         services.AddScoped<IProjectStatusTemplateRepository, ProjectStatusTemplateRepository>();
+        services.AddScoped<ITaskStatusTemplateRepository, TaskStatusTemplateRepository>();
         services.AddScoped<IProgressEntryRepository, ProgressEntryRepository>();
         services.AddScoped<ITaskRepository, TaskRepository>();
         services.AddScoped<ITaskSubtaskRepository, TaskSubtaskRepository>();
@@ -191,6 +192,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IProjectService, ProjectService>();
         services.AddScoped<IProjectTagService, ProjectTagService>();
         services.AddScoped<IProjectStatusTemplateService, ProjectStatusTemplateService>();
+        services.AddScoped<ITaskStatusTemplateService, TaskStatusTemplateService>();
         services.AddScoped<IProgressLogService, ProgressLogService>();
         services.AddScoped<IProjectSummaryService, ProjectSummaryService>();
         services.AddScoped<ITaskService, TaskService>();
