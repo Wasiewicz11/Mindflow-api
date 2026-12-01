@@ -493,7 +493,7 @@ public class TaskService(
             var option = FindStatusOption(options, statusOptionId, statusName);
             if ((status.HasValue && status.Value != option.Category)
                 || (isCompleted.HasValue && isCompleted.Value != (option.Category == TaskStatus.Completed)))
-                throw new BadRequestException("Status zadania jest sprzeczny z wybranym statusem projektu.");
+                throw new BadRequestException("Pola status i isCompleted są sprzeczne z wybranym statusem zadania.");
             return (option.Category, option);
         }
 
@@ -521,12 +521,13 @@ public class TaskService(
         Guid? statusOptionId,
         string? statusName)
     {
+        if (statusOptionId.HasValue && statusName is not null)
+            throw new BadRequestException("Podaj statusOptionId albo statusName, nie oba.");
+
         var name = statusName?.Trim();
-        var option = statusOptionId.HasValue && name is not null
-            ? null
-            : options?.FirstOrDefault(candidate => statusOptionId.HasValue
-                ? candidate.Id == statusOptionId.Value
-                : string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+        var option = options?.FirstOrDefault(candidate => statusOptionId.HasValue
+            ? candidate.Id == statusOptionId.Value
+            : string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
         return option ?? throw new BadRequestException("Projekt nie ma takiego statusu zadania.");
     }
 

@@ -12,8 +12,9 @@ namespace Mindflow.Api.Tests;
 
 public class TaskCustomStatusApiTests(MindflowApiFactory factory) : IClassFixture<MindflowApiFactory>
 {
+    private const string BothStatusFields = "Podaj statusOptionId albo statusName, nie oba.";
     private const string UnknownStatus = "Projekt nie ma takiego statusu zadania.";
-    private const string ContradictingStatus = "Status zadania jest sprzeczny z wybranym statusem projektu.";
+    private const string ContradictingStatus = "Pola status i isCompleted są sprzeczne z wybranym statusem zadania.";
 
     private static readonly (string Name, string Color, string Category)[] Posts =
     [
@@ -312,9 +313,9 @@ public class TaskCustomStatusApiTests(MindflowApiFactory factory) : IClassFixtur
         var task = await CreateTaskAsync(client, new { content = "Post", projectId = project.Id });
         var gotowy = Option(template, "Gotowy");
 
-        await AssertBadRequestAsync(UnknownStatus,
+        await AssertBadRequestAsync(BothStatusFields,
             await client.PutAsJsonAsync($"/tasks/{task.Id}", new { statusOptionId = gotowy.Id, statusName = "Gotowy" }));
-        await AssertBadRequestAsync(UnknownStatus,
+        await AssertBadRequestAsync(BothStatusFields,
             await client.PostAsJsonAsync("/tasks", new { content = "Post", projectId = project.Id, statusOptionId = gotowy.Id, statusName = "Gotowy" }));
 
         Assert.Equal(Option(template, "Szkic").Id, (await LoadTaskAsync(task.Id)).StatusOptionId);
