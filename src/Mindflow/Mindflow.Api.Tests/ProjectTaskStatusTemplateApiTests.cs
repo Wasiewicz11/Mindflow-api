@@ -22,8 +22,8 @@ public class ProjectTaskStatusTemplateApiTests(MindflowApiFactory factory) : ICl
     private static readonly (string Name, string Category)[] Other =
     [
         ("Backlog", "NotStarted"),
-        ("Review", "InProgress"),
         ("Dev", "InProgress"),
+        ("Review", "InProgress"),
         ("Done", "Completed")
     ];
 
