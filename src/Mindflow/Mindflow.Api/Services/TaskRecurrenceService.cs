@@ -32,6 +32,7 @@ public class TaskRecurrenceService(
         var task = await db.Tasks
             .Include(item => item.Subtasks)
             .Include(item => item.Recurrence)
+            .Include(item => item.StatusOption)
             .FirstOrDefaultAsync(item => item.Id == taskId, ct);
         if (task is null || task.RecurringTaskId.HasValue) return null;
 
@@ -87,6 +88,7 @@ public class TaskRecurrenceService(
         var task = await db.Tasks
             .Include(item => item.Subtasks)
             .Include(item => item.Recurrence)
+            .Include(item => item.StatusOption)
             .FirstOrDefaultAsync(item => item.Id == taskId, ct);
         if (task?.Recurrence is null) return null;
 
@@ -205,12 +207,17 @@ public class TaskRecurrenceService(
             .Select(task => task.RecurrenceOccurrenceDate!.Value)
             .ToListAsync(ct);
         var existing = existingDates.ToHashSet();
+        var missingDates = GetOccurrenceDates(recurrence, recurrence.StartDate, end)
+            .Where(date => !existing.Contains(date))
+            .ToList();
+        if (missingDates.Count == 0) return 0;
+
+        var statusOptionId = await GetNotStartedOptionIdAsync(template.ProjectId, ct);
         var created = 0;
 
-        foreach (var occurrenceDate in GetOccurrenceDates(recurrence, recurrence.StartDate, end))
+        foreach (var occurrenceDate in missingDates)
         {
-            if (existing.Contains(occurrenceDate)) continue;
-            var occurrence = CreateOccurrence(template, recurrence, occurrenceDate);
+            var occurrence = CreateOccurrence(template, recurrence, occurrenceDate, statusOptionId);
             db.Tasks.Add(occurrence);
             try
             {
@@ -228,7 +235,21 @@ public class TaskRecurrenceService(
         return created;
     }
 
-    private static TaskItem CreateOccurrence(TaskItem template, TaskRecurrence recurrence, DateOnly occurrenceDate) => new()
+    private async Task<Guid?> GetNotStartedOptionIdAsync(Guid? projectId, CancellationToken ct)
+    {
+        if (projectId is null) return null;
+        var options = await db.TaskStatusOptions
+            .AsNoTracking()
+            .Where(option => db.Projects.Any(project => project.Id == projectId && project.TaskStatusTemplateId == option.TemplateId))
+            .ToListAsync(ct);
+        return TaskStatusOptionResolver.ForCategory(options, TaskStatus.NotStarted)?.Id;
+    }
+
+    private static TaskItem CreateOccurrence(
+        TaskItem template,
+        TaskRecurrence recurrence,
+        DateOnly occurrenceDate,
+        Guid? statusOptionId) => new()
     {
         Id = Guid.NewGuid(),
         UserId = template.UserId,
@@ -238,6 +259,7 @@ public class TaskRecurrenceService(
         IsCompleted = false,
         Priority = template.Priority,
         Status = TaskStatus.NotStarted,
+        StatusOptionId = statusOptionId,
         DueDate = occurrenceDate,
         DueTime = recurrence.DueTime,
         EstimatedHours = template.EstimatedHours,
