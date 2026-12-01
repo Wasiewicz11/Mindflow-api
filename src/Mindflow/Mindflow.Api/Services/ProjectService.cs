@@ -10,6 +10,7 @@ public class ProjectService(
     IProjectRepository projectRepository,
     ISpaceRepository spaceRepository,
     IProjectStatusTemplateRepository statusTemplateRepository,
+    ITaskStatusTemplateRepository taskStatusTemplateRepository,
     ICurrentUserService currentUserService,
     ITaskActivityService taskActivityService) : IProjectService
 {
@@ -28,6 +29,8 @@ public class ProjectService(
         var template = request.StatusTemplateId is Guid templateId
             ? await GetOwnTemplateAsync(templateId, userId)
             : await statusTemplateRepository.EnsureDefaultAsync(userId);
+        if (request.TaskStatusTemplateId is Guid taskTemplateId)
+            await GetUsableTaskTemplateAsync(taskTemplateId, userId, null);
 
         var project = new Project
         {
@@ -37,6 +40,7 @@ public class ProjectService(
             Color = request.Color ?? "#9CA3AF",
             SpaceId = spaceId,
             StatusTemplateId = template.Id,
+            TaskStatusTemplateId = request.TaskStatusTemplateId,
             CreatedAt = DateTimeOffset.UtcNow
         };
 
@@ -55,6 +59,7 @@ public class ProjectService(
         if (request.Name is not null) project.Name = request.Name;
         if (request.Color is not null) project.Color = request.Color;
         var statusEntry = await ApplyStatusAsync(project, request, userId);
+        await ApplyTaskStatusTemplateAsync(project, request, userId);
 
         await projectRepository.SaveAsync(project, statusEntry);
         await taskActivityService.RecordProjectEventAsync(TaskActivityEventType.ProjectUpdated, userId, project);
@@ -109,6 +114,35 @@ public class ProjectService(
             CreatedAt = now,
             UpdatedAt = now
         };
+    }
+
+    private async Task ApplyTaskStatusTemplateAsync(Project project, UpdateProjectRequest request, Guid userId)
+    {
+        IReadOnlyList<TaskStatusOption> options;
+        if (request.ClearTaskStatusTemplate)
+        {
+            if (project.TaskStatusTemplateId is null) return;
+            project.TaskStatusTemplateId = null;
+            options = [];
+        }
+        else if (request.TaskStatusTemplateId is Guid templateId && templateId != project.TaskStatusTemplateId)
+        {
+            var template = await GetUsableTaskTemplateAsync(templateId, userId, project.TaskStatusTemplateId);
+            project.TaskStatusTemplateId = template.Id;
+            options = template.Statuses;
+        }
+        else return;
+
+        foreach (var task in await projectRepository.GetTasksWithStatusOptionsAsync(project.Id))
+            task.StatusOptionId = TaskStatusOptionResolver.Remap(task.StatusOption, task.Status, options)?.Id;
+    }
+
+    private async Task<TaskStatusTemplate> GetUsableTaskTemplateAsync(Guid templateId, Guid userId, Guid? currentTemplateId)
+    {
+        var template = await taskStatusTemplateRepository.GetAsync(templateId);
+        return template is not null && (template.UserId == userId || template.Id == currentTemplateId)
+            ? template
+            : throw new BadRequestException("Nie znaleziono szablonu statusów zadań.");
     }
 
     private async Task<ProjectStatusTemplate> GetOwnTemplateAsync(Guid templateId, Guid userId)
