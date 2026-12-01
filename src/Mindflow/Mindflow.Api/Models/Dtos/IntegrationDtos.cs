@@ -67,6 +67,11 @@ public record IntegrationUpdateProjectRequest(
     [MaxLength(40)] string? Name,
     [RegularExpression("^#[0-9A-Fa-f]{6}$")] string? Color);
 
+public record IntegrationProjectTaskStatusesResponse(
+    Guid? TemplateId,
+    string? TemplateName,
+    IReadOnlyList<TaskStatusOptionResponse> Statuses);
+
 public record IntegrationChangeActor(string Type, bool IsCurrentKey);
 
 public record IntegrationChangeTaskSnapshot(
@@ -77,7 +82,10 @@ public record IntegrationChangeTaskSnapshot(
     Guid? ProjectId,
     TaskPriority Priority,
     DateOnly? DueDate,
-    decimal? EstimatedHours);
+    decimal? EstimatedHours,
+    Guid? StatusOptionId,
+    string? StatusName,
+    string? StatusColor);
 
 public record IntegrationChangeProjectSnapshot(
     Guid Id,

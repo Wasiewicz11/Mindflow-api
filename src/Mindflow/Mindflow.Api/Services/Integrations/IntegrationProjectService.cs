@@ -11,6 +11,7 @@ public class IntegrationProjectService(
     IAccessService accessService,
     IProjectService projectService,
     ITaskActivityService taskActivityService,
+    ITaskStatusTemplateRepository templateRepository,
     IIntegrationSpaceScope spaceScope) : IIntegrationProjectService
 {
     public async Task<IntegrationProjectPageResponse> GetAccessibleProjectsAsync(
@@ -37,6 +38,25 @@ public class IntegrationProjectService(
 
         var project = await projectRepository.GetByIdAsync(projectId);
         return project is null ? null : ToResponse(project);
+    }
+
+    public async Task<IntegrationProjectTaskStatusesResponse?> GetTaskStatusesAsync(Guid projectId, CancellationToken ct = default)
+    {
+        var userId = await currentUserService.GetCurrentUserIdAsync();
+        if (!await accessService.CanAccessProjectAsync(projectId, userId)) return null;
+
+        var project = await projectRepository.GetByIdAsync(projectId);
+        if (project is null) return null;
+        if (project.TaskStatusTemplateId is not Guid templateId) return new IntegrationProjectTaskStatusesResponse(null, null, []);
+
+        var template = await templateRepository.GetAsync(templateId, ct);
+        if (template is null) return new IntegrationProjectTaskStatusesResponse(null, null, []);
+
+        var statuses = template.Statuses
+            .OrderBy(status => status.SortOrder)
+            .Select(status => new TaskStatusOptionResponse(status.Id, status.Name, status.Color, status.Category))
+            .ToList();
+        return new IntegrationProjectTaskStatusesResponse(template.Id, template.Name, statuses);
     }
 
     public async Task<IntegrationProjectResult> CreateProjectAsync(

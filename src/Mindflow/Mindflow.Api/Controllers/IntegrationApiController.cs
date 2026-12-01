@@ -110,6 +110,16 @@ public class IntegrationApiController(
         return Ok(project);
     }
 
+    [HttpGet("projects/{projectId:guid}/task-statuses")]
+    [RequireIntegrationScope(IntegrationTokenScope.ProjectsRead)]
+    public async Task<IActionResult> GetProjectTaskStatuses(Guid projectId, CancellationToken ct)
+    {
+        var statuses = await integrationProjectService.GetTaskStatusesAsync(projectId, ct);
+        if (statuses is null) return NotFound();
+
+        return Ok(statuses);
+    }
+
     [HttpPost("projects")]
     [RequireIntegrationScope(IntegrationTokenScope.ProjectsCreate)]
     public async Task<IActionResult> CreateProject([FromBody] IntegrationCreateProjectRequest request, CancellationToken ct)

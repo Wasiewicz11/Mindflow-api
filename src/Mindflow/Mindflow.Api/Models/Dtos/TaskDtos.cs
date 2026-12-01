@@ -16,7 +16,9 @@ public record CreateTaskRequest(
     IReadOnlyCollection<string>? Tags,
     IReadOnlyCollection<TaskSubtaskRequest>? Subtasks,
     [Range(0, 10080)] int? ReminderMinutesBefore = null,
-    bool? ReminderDisabled = null);
+    bool? ReminderDisabled = null,
+    Guid? StatusOptionId = null,
+    string? StatusName = null);
 
 public record UpdateTaskRequest(
     [MaxLength(1000)] string? Content,
@@ -35,7 +37,9 @@ public record UpdateTaskRequest(
     [Range(0, 10080)] int? ReminderMinutesBefore = null,
     bool ClearReminderMinutesBefore = false,
     bool? ReminderDisabled = null,
-    bool ClearProject = false);
+    bool ClearProject = false,
+    Guid? StatusOptionId = null,
+    string? StatusName = null);
 
 public record TaskExternalReference(string Source, string ExternalId, string? Url);
 
@@ -130,7 +134,10 @@ public record TaskListResponse(
     string? ExternalUrl,
     int? ReminderMinutesBefore,
     bool ReminderDisabled,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    Guid? StatusOptionId,
+    string? StatusName,
+    string? StatusColor);
 
 /// <summary>A task list item that sits in the trash.</summary>
 public record TrashedTaskResponse : TaskListResponse
@@ -169,4 +176,7 @@ public record TaskDetailResponse(
     string? ExternalUrl,
     int? ReminderMinutesBefore,
     bool ReminderDisabled,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    Guid? StatusOptionId,
+    string? StatusName,
+    string? StatusColor);

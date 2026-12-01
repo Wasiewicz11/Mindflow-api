@@ -37,7 +37,10 @@ internal static class TaskResponseMapper
             task.ExternalUrl,
             task.ReminderMinutesBefore,
             task.ReminderDisabled,
-            task.CreatedAt);
+            task.CreatedAt,
+            task.StatusOptionId,
+            task.StatusOption?.Name,
+            task.StatusOption?.Color);
 
     public static TaskDetailResponse ToDetailResponse(
         TaskItem task,
@@ -72,7 +75,10 @@ internal static class TaskResponseMapper
             task.ExternalUrl,
             task.ReminderMinutesBefore,
             task.ReminderDisabled,
-            task.CreatedAt);
+            task.CreatedAt,
+            task.StatusOptionId,
+            task.StatusOption?.Name,
+            task.StatusOption?.Color);
 
     public static TaskRecurrenceResponse? ToRecurrenceResponse(TaskRecurrence? recurrence) => recurrence is null
         ? null

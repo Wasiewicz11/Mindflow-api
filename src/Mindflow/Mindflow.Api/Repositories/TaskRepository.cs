@@ -16,6 +16,7 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
         return await db.Tasks
             .Include(t => t.Subtasks)
             .Include(t => t.Recurrence)
+            .Include(t => t.StatusOption)
             .Where(t => t.UserId == userId
                         || (t.ProjectId != null && accessibleProjectIds.Contains(t.ProjectId.Value)))
             .OrderByDescending(t => t.CreatedAt)
@@ -33,6 +34,7 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
             .AsNoTracking()
             .Include(t => t.Subtasks)
             .Include(t => t.Recurrence)
+            .Include(t => t.StatusOption)
             .Where(t => t.UserId == userId
                         || (t.ProjectId != null && accessibleProjectIds.Contains(t.ProjectId.Value)));
 
@@ -70,6 +72,7 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
         return await db.Tasks
             .Include(t => t.Subtasks)
             .Include(t => t.Recurrence)
+            .Include(t => t.StatusOption)
             .FirstOrDefaultAsync(t => t.Id == id);
     }
 
@@ -79,6 +82,7 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
             .AsNoTracking()
             .Include(t => t.Subtasks)
             .Include(t => t.Recurrence)
+            .Include(t => t.StatusOption)
             .FirstOrDefaultAsync(t => t.Id == id);
     }
 
@@ -142,6 +146,7 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
             .AsNoTracking()
             .Include(t => t.Subtasks)
             .Include(t => t.Recurrence)
+            .Include(t => t.StatusOption)
             .Where(t => t.DeletedAt != null
                         && (t.UserId == userId
                             || (t.ProjectId != null && accessibleProjectIds.Contains(t.ProjectId.Value))))
@@ -157,6 +162,7 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
             .IgnoreQueryFilters()
             .Include(t => t.Subtasks)
             .Include(t => t.Recurrence)
+            .Include(t => t.StatusOption)
             .FirstOrDefaultAsync(t => t.Id == id && t.DeletedAt != null);
     }
 
@@ -167,6 +173,7 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
             .IgnoreQueryFilters()
             .AsNoTracking()
             .Include(item => item.Subtasks)
+            .Include(item => item.StatusOption)
             .Where(item => item.RecurringTaskId == task.Id && item.DeletedAt == deletedAt)
             .ToListAsync();
         var occurrenceIds = occurrences.Select(item => item.Id).ToList();
@@ -178,11 +185,14 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
 
         await using var transaction = await db.Database.BeginTransactionAsync();
         var (previousProjectId, previousTags) = (task.ProjectId, task.Tags);
+        var (previousStatusOptionId, previousStatusOption) = (task.StatusOptionId, task.StatusOption);
         task.DeletedAt = null;
         if (task.ProjectId is Guid taskProjectId && removedProjectIds.Contains(taskProjectId))
         {
             task.ProjectId = null;
             task.Tags = [];
+            task.StatusOptionId = null;
+            task.StatusOption = null;
         }
 
         try
@@ -196,6 +206,7 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
         })
         {
             (task.DeletedAt, task.ProjectId, task.Tags) = (deletedAt, previousProjectId, previousTags);
+            (task.StatusOptionId, task.StatusOption) = (previousStatusOptionId, previousStatusOption);
             db.Entry(task).State = EntityState.Unchanged;
             return null;
         }
@@ -211,7 +222,8 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
                 .Where(item => inboxOccurrenceIds.Contains(item.Id))
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(item => item.ProjectId, (Guid?)null)
-                    .SetProperty(item => item.Tags, new List<string>()));
+                    .SetProperty(item => item.Tags, new List<string>())
+                    .SetProperty(item => item.StatusOptionId, (Guid?)null));
         }
         await transaction.CommitAsync();
 
@@ -221,6 +233,8 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
             if (!inboxOccurrenceIds.Contains(occurrence.Id)) continue;
             occurrence.ProjectId = null;
             occurrence.Tags = [];
+            occurrence.StatusOptionId = null;
+            occurrence.StatusOption = null;
         }
         return occurrences;
     }
@@ -242,6 +256,7 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
         return await db.Tasks
             .Include(t => t.Subtasks)
             .Include(t => t.Recurrence)
+            .Include(t => t.StatusOption)
             .Where(t => t.ProjectId == projectId)
             .OrderByDescending(t => t.CreatedAt)
             .ToListAsync();

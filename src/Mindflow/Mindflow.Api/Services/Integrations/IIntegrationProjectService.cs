@@ -10,6 +10,8 @@ public interface IIntegrationProjectService
 
     Task<IntegrationProjectResponse?> GetProjectAsync(Guid projectId, CancellationToken ct = default);
 
+    Task<IntegrationProjectTaskStatusesResponse?> GetTaskStatusesAsync(Guid projectId, CancellationToken ct = default);
+
     Task<IntegrationProjectResult> CreateProjectAsync(IntegrationCreateProjectRequest request, CancellationToken ct = default);
 
     Task<IntegrationProjectResult> UpdateProjectAsync(

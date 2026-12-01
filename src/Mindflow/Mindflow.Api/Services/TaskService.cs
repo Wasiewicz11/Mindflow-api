@@ -18,6 +18,8 @@ public class TaskService(
     ITaskTimeEntryRepository timeEntryRepository,
     ITaskTimeEntryService timeEntryService,
     ITaskRecurrenceService taskRecurrenceService,
+    IProjectRepository projectRepository,
+    ITaskStatusTemplateRepository taskStatusTemplateRepository,
     ITasksNotifier notifier,
     ILogger<TaskService> logger
     ) : ITaskService
@@ -72,6 +74,9 @@ public class TaskService(
         if (!request.ProjectId.HasValue && !accessService.CanUseInbox)
             throw new BadRequestException("This key is limited to one space: pass a projectId from that space.");
 
+        var (status, statusOption) = await ResolveStatusAsync(
+            request.ProjectId, null, request.Status, null, request.StatusOptionId, request.StatusName);
+
         var tags = NormalizeTags(request.Tags);
         if (request.ProjectId.HasValue && tags.Count > 0)
         {
@@ -89,9 +94,11 @@ public class TaskService(
             ProjectId = request.ProjectId,
             Content = request.Content,
             Description = request.Description,
-            IsCompleted = request.Status == TaskStatus.Completed,
+            IsCompleted = status == TaskStatus.Completed,
             Priority = request.Priority ?? TaskPriority.P3,
-            Status = request.Status ?? TaskStatus.NotStarted,
+            Status = status ?? TaskStatus.NotStarted,
+            StatusOptionId = statusOption?.Id,
+            StatusOption = statusOption,
             DueDate = request.DueDate,
             DueTime = request.DueTime,
             EstimatedHours = request.EstimatedHours,
@@ -185,12 +192,14 @@ public class TaskService(
             task.ReminderSnoozedUntil = null;
         if (request.ProjectId.HasValue) task.ProjectId = request.ProjectId;
         else if (request.ClearProject) task.ProjectId = null;
-        var requestedStatus = ResolveRequestedStatus(task.Status, request.Status, request.IsCompleted);
+        var (requestedStatus, statusOption) = await ResolveStatusAsync(
+            task.ProjectId, task, request.Status, request.IsCompleted, request.StatusOptionId, request.StatusName);
         if (requestedStatus.HasValue)
         {
             task.Status = requestedStatus.Value;
             task.IsCompleted = task.Status == TaskStatus.Completed;
         }
+        SetStatusOption(task, statusOption);
         if (request.Tags is not null) task.Tags = NormalizeTags(request.Tags);
         if (externalReference?.Url is not null) task.ExternalUrl = externalReference.Url;
         NormalizeSubtaskDueDates(task);
@@ -263,8 +272,10 @@ public class TaskService(
         if (request.ClearEstimatedHours) task.EstimatedHours = null;
         else if (request.EstimatedHours.HasValue) task.EstimatedHours = request.EstimatedHours;
 
+        var (_, statusOption) = await ResolveStatusAsync(task.ProjectId, task, TaskStatus.Completed, null, null, null);
         task.Status = TaskStatus.Completed;
         task.IsCompleted = true;
+        SetStatusOption(task, statusOption);
 
         TaskTimeEntry? createdEntry = null;
         if (HasTimeEntryInput(request))
@@ -465,6 +476,65 @@ public class TaskService(
         if (isCompleted.Value) return TaskStatus.Completed;
 
         return current == TaskStatus.Completed ? TaskStatus.NotStarted : null;
+    }
+
+    /// <summary>The category to set (null keeps it) and the custom status of a task in the given project.</summary>
+    private async Task<(TaskStatus? Status, TaskStatusOption? Option)> ResolveStatusAsync(
+        Guid? projectId,
+        TaskItem? current,
+        TaskStatus? status,
+        bool? isCompleted,
+        Guid? statusOptionId,
+        string? statusName)
+    {
+        var options = await GetStatusOptionsAsync(projectId);
+        if (statusOptionId.HasValue || statusName is not null)
+        {
+            var option = FindStatusOption(options, statusOptionId, statusName);
+            if ((status.HasValue && status.Value != option.Category)
+                || (isCompleted.HasValue && isCompleted.Value != (option.Category == TaskStatus.Completed)))
+                throw new BadRequestException("Pola status i isCompleted są sprzeczne z wybranym statusem zadania.");
+            return (option.Category, option);
+        }
+
+        var currentStatus = current?.Status ?? TaskStatus.NotStarted;
+        var requested = ResolveRequestedStatus(currentStatus, status, isCompleted);
+        if (options is null) return (requested, null);
+
+        var category = requested ?? currentStatus;
+        var currentOption = current?.StatusOption;
+        var keepsCurrent = currentOption is not null
+            && currentOption.Category == category
+            && options.Any(candidate => candidate.Id == currentOption.Id);
+        return (requested, keepsCurrent ? currentOption : TaskStatusOptionResolver.Remap(currentOption, category, options));
+    }
+
+    private async Task<IReadOnlyList<TaskStatusOption>?> GetStatusOptionsAsync(Guid? projectId)
+    {
+        if (projectId is not Guid id) return null;
+        var templateId = (await projectRepository.GetByIdAsync(id))?.TaskStatusTemplateId;
+        return templateId is Guid template ? (await taskStatusTemplateRepository.GetAsync(template))?.Statuses : null;
+    }
+
+    private static TaskStatusOption FindStatusOption(
+        IReadOnlyList<TaskStatusOption>? options,
+        Guid? statusOptionId,
+        string? statusName)
+    {
+        if (statusOptionId.HasValue && statusName is not null)
+            throw new BadRequestException("Podaj statusOptionId albo statusName, nie oba.");
+
+        var name = statusName?.Trim();
+        var option = options?.FirstOrDefault(candidate => statusOptionId.HasValue
+            ? candidate.Id == statusOptionId.Value
+            : string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+        return option ?? throw new BadRequestException("Projekt nie ma takiego statusu zadania.");
+    }
+
+    private static void SetStatusOption(TaskItem task, TaskStatusOption? option)
+    {
+        task.StatusOption = option;
+        task.StatusOptionId = option?.Id;
     }
 
     private static void EnsureDueTimeIsValid(DateOnly? dueDate, TimeOnly? dueTime)
