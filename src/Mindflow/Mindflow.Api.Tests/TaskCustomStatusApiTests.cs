@@ -217,6 +217,37 @@ public class TaskCustomStatusApiTests(MindflowApiFactory factory) : IClassFixtur
     }
 
     [LocalDatabaseFact]
+    public async Task RestoreToInbox_ClearsStatusOption()
+    {
+        var (client, _, space) = await CreateUserAsync();
+        var template = await CreateTemplateAsync(client, "Posty", Posts);
+        var project = await CreateProjectAsync(client, space.Id, template.Id);
+        var task = await CreateTaskAsync(client, new { content = "Post", projectId = project.Id, statusName = "Review" });
+        var series = await CreateTaskAsync(client, new { content = "Post codzienny", projectId = project.Id });
+        await SetDailyRecurrenceAsync(client, series.Id, WarsawToday().AddDays(-1), null);
+        Assert.All(await LoadOccurrencesAsync(series.Id), occurrence => Assert.Equal(Option(template, "Szkic").Id, occurrence.StatusOptionId));
+        (await client.DeleteAsync($"/tasks/{task.Id}")).EnsureSuccessStatusCode();
+        (await client.DeleteAsync($"/tasks/{series.Id}")).EnsureSuccessStatusCode();
+        (await client.DeleteAsync($"/spaces/{space.Id}/projects/{project.Id}")).EnsureSuccessStatusCode();
+
+        var restored = await ReadAsync<TaskDetailResponse>(await client.PostAsync($"/tasks/{task.Id}/restore", null));
+        (await client.PostAsync($"/tasks/{series.Id}/restore", null)).EnsureSuccessStatusCode();
+
+        Assert.Null(restored.ProjectId);
+        AssertNoOption(restored);
+        Assert.Equal(TaskStatus.InProgress, restored.Status);
+        Assert.Null((await LoadTaskAsync(task.Id)).StatusOptionId);
+        var occurrences = await LoadOccurrencesAsync(series.Id);
+        Assert.Equal(2, occurrences.Count);
+        Assert.All(occurrences, occurrence => Assert.Equal(((Guid?)null, (Guid?)null), (occurrence.ProjectId, occurrence.StatusOptionId)));
+        var listed = (await client.GetFromJsonAsync<List<TaskListResponse>>("/tasks", MindflowApiFactory.Json))!
+            .Where(item => item.Id == series.Id || item.RecurringTaskId == series.Id)
+            .ToList();
+        Assert.Equal(3, listed.Count);
+        Assert.All(listed, item => Assert.Equal(((Guid?)null, (string?)null, (string?)null), (item.StatusOptionId, item.StatusName, item.StatusColor)));
+    }
+
+    [LocalDatabaseFact]
     public async Task OptionFromOtherTemplate_Returns400()
     {
         var (client, _, space) = await CreateUserAsync();

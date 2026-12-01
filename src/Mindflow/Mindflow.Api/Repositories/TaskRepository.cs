@@ -185,11 +185,14 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
 
         await using var transaction = await db.Database.BeginTransactionAsync();
         var (previousProjectId, previousTags) = (task.ProjectId, task.Tags);
+        var (previousStatusOptionId, previousStatusOption) = (task.StatusOptionId, task.StatusOption);
         task.DeletedAt = null;
         if (task.ProjectId is Guid taskProjectId && removedProjectIds.Contains(taskProjectId))
         {
             task.ProjectId = null;
             task.Tags = [];
+            task.StatusOptionId = null;
+            task.StatusOption = null;
         }
 
         try
@@ -203,6 +206,7 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
         })
         {
             (task.DeletedAt, task.ProjectId, task.Tags) = (deletedAt, previousProjectId, previousTags);
+            (task.StatusOptionId, task.StatusOption) = (previousStatusOptionId, previousStatusOption);
             db.Entry(task).State = EntityState.Unchanged;
             return null;
         }
@@ -218,7 +222,8 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
                 .Where(item => inboxOccurrenceIds.Contains(item.Id))
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(item => item.ProjectId, (Guid?)null)
-                    .SetProperty(item => item.Tags, new List<string>()));
+                    .SetProperty(item => item.Tags, new List<string>())
+                    .SetProperty(item => item.StatusOptionId, (Guid?)null));
         }
         await transaction.CommitAsync();
 
@@ -228,6 +233,8 @@ public class TaskRepository(MindflowDbContext db) : ITaskRepository
             if (!inboxOccurrenceIds.Contains(occurrence.Id)) continue;
             occurrence.ProjectId = null;
             occurrence.Tags = [];
+            occurrence.StatusOptionId = null;
+            occurrence.StatusOption = null;
         }
         return occurrences;
     }
