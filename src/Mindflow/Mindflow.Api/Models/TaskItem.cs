@@ -16,6 +16,8 @@ public class TaskItem
     public bool IsCompleted { get; set; }
     public TaskPriority Priority { get; set; }
     public TaskStatus Status { get; set; }
+    public Guid? StatusOptionId { get; set; }
+    public TaskStatusOption? StatusOption { get; set; }
     public DateOnly? DueDate { get; set; }
     public TimeOnly? DueTime { get; set; }
     public decimal? EstimatedHours { get; set; }

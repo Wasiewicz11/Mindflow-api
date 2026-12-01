@@ -1284,6 +1284,10 @@ namespace Mindflow.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("status_template_id");
 
+                    b.Property<Guid?>("TaskStatusTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_status_template_id");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
@@ -1296,6 +1300,9 @@ namespace Mindflow.Api.Migrations
 
                     b.HasIndex("StatusTemplateId")
                         .HasDatabaseName("ix_projects_status_template_id");
+
+                    b.HasIndex("TaskStatusTemplateId")
+                        .HasDatabaseName("ix_projects_task_status_template_id");
 
                     b.ToTable("projects", (string)null);
                 });
@@ -1857,6 +1864,10 @@ namespace Mindflow.Api.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("status");
 
+                    b.Property<Guid?>("StatusOptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("status_option_id");
+
                     b.PrimitiveCollection<List<string>>("Tags")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1873,6 +1884,9 @@ namespace Mindflow.Api.Migrations
 
                     b.HasIndex("ProjectId")
                         .HasDatabaseName("ix_tasks_project_id");
+
+                    b.HasIndex("StatusOptionId")
+                        .HasDatabaseName("ix_tasks_status_option_id");
 
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_tasks_user_id");
@@ -1970,6 +1984,76 @@ namespace Mindflow.Api.Migrations
                         .HasDatabaseName("ix_task_recurrences_is_enabled_start_date");
 
                     b.ToTable("task_recurrences", (string)null);
+                });
+
+            modelBuilder.Entity("Mindflow.Api.Models.TaskStatusOption", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Category")
+                        .HasColumnType("integer")
+                        .HasColumnName("category");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("color");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<Guid>("TemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("template_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_status_options");
+
+                    b.HasIndex("TemplateId", "SortOrder")
+                        .HasDatabaseName("ix_task_status_options_template_id_sort_order");
+
+                    b.ToTable("task_status_options", (string)null);
+                });
+
+            modelBuilder.Entity("Mindflow.Api.Models.TaskStatusTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_status_templates");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_task_status_templates_user_id");
+
+                    b.ToTable("task_status_templates", (string)null);
                 });
 
             modelBuilder.Entity("Mindflow.Api.Models.TaskSubtask", b =>
@@ -2609,6 +2693,12 @@ namespace Mindflow.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_projects_project_status_templates_status_template_id");
+
+                    b.HasOne("Mindflow.Api.Models.TaskStatusTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("TaskStatusTemplateId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_projects_task_status_templates_task_status_template_id");
                 });
 
             modelBuilder.Entity("Mindflow.Api.Models.ProjectStatusOption", b =>
@@ -2695,7 +2785,15 @@ namespace Mindflow.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_tasks_tasks_recurring_task_id");
 
+                    b.HasOne("Mindflow.Api.Models.TaskStatusOption", "StatusOption")
+                        .WithMany()
+                        .HasForeignKey("StatusOptionId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_tasks_task_status_options_status_option_id");
+
                     b.Navigation("RecurringTask");
+
+                    b.Navigation("StatusOption");
                 });
 
             modelBuilder.Entity("Mindflow.Api.Models.TaskRecurrence", b =>
@@ -2708,6 +2806,26 @@ namespace Mindflow.Api.Migrations
                         .HasConstraintName("fk_task_recurrences_tasks_task_id");
 
                     b.Navigation("Task");
+                });
+
+            modelBuilder.Entity("Mindflow.Api.Models.TaskStatusOption", b =>
+                {
+                    b.HasOne("Mindflow.Api.Models.TaskStatusTemplate", null)
+                        .WithMany("Statuses")
+                        .HasForeignKey("TemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_status_options_task_status_templates_template_id");
+                });
+
+            modelBuilder.Entity("Mindflow.Api.Models.TaskStatusTemplate", b =>
+                {
+                    b.HasOne("Mindflow.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_status_templates_users_user_id");
                 });
 
             modelBuilder.Entity("Mindflow.Api.Models.TaskSubtask", b =>
@@ -2808,6 +2926,11 @@ namespace Mindflow.Api.Migrations
                     b.Navigation("RecurringInstances");
 
                     b.Navigation("Subtasks");
+                });
+
+            modelBuilder.Entity("Mindflow.Api.Models.TaskStatusTemplate", b =>
+                {
+                    b.Navigation("Statuses");
                 });
 #pragma warning restore 612, 618
         }

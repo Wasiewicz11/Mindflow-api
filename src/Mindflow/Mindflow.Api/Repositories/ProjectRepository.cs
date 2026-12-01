@@ -92,6 +92,15 @@ public class ProjectRepository(MindflowDbContext db) : IProjectRepository
         await db.SaveChangesAsync();
     }
 
+    public async Task<IReadOnlyList<TaskItem>> GetTasksWithStatusOptionsAsync(Guid projectId)
+    {
+        return await db.Tasks
+            .IgnoreQueryFilters()
+            .Include(task => task.StatusOption)
+            .Where(task => task.ProjectId == projectId)
+            .ToListAsync();
+    }
+
     public async Task<bool> DeleteInSpaceAsync(Guid id, Guid spaceId)
     {
         var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id && p.SpaceId == spaceId);

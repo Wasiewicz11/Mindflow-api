@@ -15,6 +15,8 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
     public DbSet<ProjectTag> ProjectTags { get; set; }
     public DbSet<ProjectStatusTemplate> ProjectStatusTemplates { get; set; }
     public DbSet<ProjectStatusOption> ProjectStatusOptions { get; set; }
+    public DbSet<TaskStatusTemplate> TaskStatusTemplates { get; set; }
+    public DbSet<TaskStatusOption> TaskStatusOptions { get; set; }
     public DbSet<ProgressEntry> ProgressEntries { get; set; }
     public DbSet<TaskItem> Tasks { get; set; }
     public DbSet<TaskRecurrence> TaskRecurrences { get; set; }
@@ -125,6 +127,39 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
             entity.HasIndex(p => p.StatusId);
         });
 
+        modelBuilder.Entity<TaskStatusTemplate>(entity =>
+        {
+            entity.ToTable("task_status_templates");
+
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(t => t.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(t => t.Statuses)
+                .WithOne()
+                .HasForeignKey(o => o.TemplateId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(t => t.UserId);
+        });
+
+        modelBuilder.Entity<TaskStatusOption>(entity =>
+        {
+            entity.ToTable("task_status_options");
+            entity.HasIndex(o => new { o.TemplateId, o.SortOrder });
+        });
+
+        modelBuilder.Entity<Project>(entity =>
+        {
+            entity.HasOne<TaskStatusTemplate>()
+                .WithMany()
+                .HasForeignKey(p => p.TaskStatusTemplateId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(p => p.TaskStatusTemplateId);
+        });
+
         modelBuilder.Entity<ProgressEntry>(entity =>
         {
             entity.ToTable("progress_entries", table => table.HasCheckConstraint(
@@ -185,6 +220,13 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
             entity.HasIndex(t => new { t.UserId, t.ExternalSource, t.ExternalId })
                 .IsUnique()
                 .HasFilter("external_source IS NOT NULL AND deleted_at IS NULL");
+
+            entity.HasOne(t => t.StatusOption)
+                .WithMany()
+                .HasForeignKey(t => t.StatusOptionId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(t => t.StatusOptionId);
 
             entity.HasOne(t => t.RecurringTask)
                 .WithMany(t => t.RecurringInstances)

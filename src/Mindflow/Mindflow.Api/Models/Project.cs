@@ -13,5 +13,6 @@ public class Project
     public Guid? SpaceId { get; set; }
     public Guid StatusTemplateId { get; set; }
     public Guid? StatusId { get; set; }
+    public Guid? TaskStatusTemplateId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
