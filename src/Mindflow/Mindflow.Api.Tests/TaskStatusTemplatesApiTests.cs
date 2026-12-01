@@ -107,6 +107,30 @@ public class TaskStatusTemplatesApiTests(MindflowApiFactory factory) : IClassFix
     }
 
     [LocalDatabaseFact]
+    public async Task Update_RemovedOption_FallsBackToNewOptionInSamePut()
+    {
+        var (client, user) = await CreateClientAsync();
+        var template = await CreateTemplateAsync(client, "Posty", Standard);
+        var task = await CreateTaskAsync(user.Id, template.Statuses[1], TaskStatus.InProgress);
+
+        var updated = await PutTemplateAsync(client, template.Id, new
+        {
+            name = "Posty",
+            statuses = new object[]
+            {
+                new { id = template.Statuses[0].Id, name = "Szkic", color = "#3b82f6", category = "NotStarted" },
+                new { name = "Review 2", color = "#f59e0b", category = "InProgress" },
+                new { id = template.Statuses[2].Id, name = "Gotowy", color = "#22c55e", category = "Completed" }
+            }
+        });
+
+        var reloaded = await LoadTaskAsync(task);
+        Assert.Equal(updated.Statuses[1].Id, reloaded.StatusOptionId);
+        Assert.NotEqual(template.Statuses[1].Id, reloaded.StatusOptionId);
+        Assert.Equal(TaskStatus.InProgress, reloaded.Status);
+    }
+
+    [LocalDatabaseFact]
     public async Task Update_ChangedCategory_MovesTasksStatusAndIsCompleted()
     {
         var (client, user) = await CreateClientAsync();

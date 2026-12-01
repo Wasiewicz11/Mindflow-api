@@ -63,8 +63,11 @@ public partial class TaskStatusTemplateService(
         var kept = new HashSet<Guid>();
         foreach (var status in statuses)
         {
-            if (status.Id is Guid statusId && (!existing.ContainsKey(statusId) || !kept.Add(statusId)))
+            if (status.Id is not Guid statusId) continue;
+            if (!existing.ContainsKey(statusId))
                 throw new BadRequestException("Szablon nie ma takiego statusu.");
+            if (!kept.Add(statusId))
+                throw new BadRequestException("Status występuje na liście więcej niż raz.");
         }
 
         var removed = template.Statuses.Where(status => !kept.Contains(status.Id)).ToList();
