@@ -107,7 +107,10 @@ public class IntegrationChangesService(
                     task.ProjectId,
                     task.Priority,
                     task.DueDate,
-                    task.EstimatedHours),
+                    task.EstimatedHours,
+                    task.StatusOptionId,
+                    task.StatusOption == null ? null : task.StatusOption.Name,
+                    task.StatusOption == null ? null : task.StatusOption.Color),
                 task.UserId,
                 SpaceId = db.Projects
                     .Where(project => project.Id == task.ProjectId)
