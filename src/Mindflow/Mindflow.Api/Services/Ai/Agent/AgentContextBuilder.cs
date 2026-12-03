@@ -13,6 +13,7 @@ public class AgentContextBuilder(MindflowDbContext db, IProjectRepository projec
     public const int MaxTasks = 200;
     public const int MaxTitle = 200;
     private const int MaxBusySlots = 150;
+    public const int MaxOldOverdue = 40;
     private const int PastDays = 14;
     private const int FutureDays = 28;
     private const int BusyDays = 7;
@@ -65,11 +66,20 @@ public class AgentContextBuilder(MindflowDbContext db, IProjectRepository projec
             .Where(t => t.Recurrence == null || !t.Recurrence.IsEnabled);
         var from = today.AddDays(-PastDays);
         var to = today.AddDays(FutureDays);
-        var dated = await (allOverdue ? open.Where(t => t.DueDate <= to) : open.Where(t => t.DueDate >= from && t.DueDate <= to))
+        var old = allOverdue
+            ? await open
+                .Where(t => t.DueDate < from)
+                .OrderBy(t => t.Priority).ThenBy(t => t.DueDate)
+                .Take(MaxOldOverdue)
+                .Select(t => new { t.Id, t.Content, t.ProjectId, t.Status, t.Priority, t.DueDate, t.DueTime, t.EstimatedHours, t.CreatedAt })
+                .ToListAsync(ct)
+            : [];
+        var dated = old.OrderBy(t => t.DueDate).ThenBy(t => t.CreatedAt).Concat(await open
+            .Where(t => t.DueDate >= from && t.DueDate <= to)
             .OrderBy(t => t.DueDate).ThenBy(t => t.DueTime == null).ThenBy(t => t.DueTime).ThenBy(t => t.CreatedAt)
-            .Take(MaxTasks)
+            .Take(MaxTasks - old.Count)
             .Select(t => new { t.Id, t.Content, t.ProjectId, t.Status, t.Priority, t.DueDate, t.DueTime, t.EstimatedHours, t.CreatedAt })
-            .ToListAsync(ct);
+            .ToListAsync(ct)).ToList();
         var undated = await open
             .Where(t => t.DueDate == null)
             .OrderByDescending(t => db.TaskActivityEvents.Where(e => e.TaskId == t.Id).Max(e => (DateTimeOffset?)e.OccurredAt) ?? t.CreatedAt)

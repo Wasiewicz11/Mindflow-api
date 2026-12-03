@@ -1,10 +1,12 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Mindflow.Api.Models;
 using Mindflow.Api.Models.Dtos;
 using Mindflow.Api.Models.Enums;
+using Mindflow.Api.Services.Ai.Agent;
 using Mindflow.Api.Tests.Infrastructure;
 using TaskStatus = Mindflow.Api.Models.Enums.TaskStatus;
 
@@ -33,8 +35,9 @@ public class AgentAnalysisApiTests(AgentApiFactory factory) : IClassFixture<Agen
                {"kind":"AtRisk","ref":"T9","note":"Nie istnieje."},
                {"kind":"Unknown","ref":"T1","note":"Zły rodzaj."}]},
              "actions":[
-               {"kind":"UpdateTask","taskRef":"T1","priority":"P1"},
+               {"kind":"UpdateTask","taskRef":"T1","priority":"P1","projectRef":"P1"},
                {"kind":"AddProjectNote","projectRef":"P1","content":"Wpis."},
+               {"kind":"SetProjectStatus","projectRef":"P1","status":null},
                {"kind":"CreateTask","content":"Nowe zadanie"}]}
             """);
 
@@ -52,15 +55,20 @@ public class AgentAnalysisApiTests(AgentApiFactory factory) : IClassFixture<Agen
         Assert.Equal((AgentReportKind.Stale, "Rendmark", (Guid?)null, project.Id, "Bez wpisów od czasu „Telefon do klienta”."),
             (stale.Kind, stale.Title, stale.TaskId, stale.ProjectId, stale.Note));
         Assert.Equal([AgentActionKind.UpdateTask], plan.Actions.Select(a => a.Kind));
+        Assert.Equal(["priority"], plan.Actions[0].Changes.Select(c => c.Field));
         Assert.Contains("Pominąłem pozycję analizy: nie znam T9.", plan.Warnings);
         Assert.Contains("Pominąłem pozycję analizy o nieznanym rodzaju.", plan.Warnings);
         Assert.Contains("W analizie nie proponuję wpisów w dzienniku, pominąłem jeden.", plan.Warnings);
         Assert.Contains("W analizie nie proponuję nowych zadań, pominąłem jedno.", plan.Warnings);
+        Assert.Contains("W analizie nie zmieniam statusów projektów, pominąłem jeden.", plan.Warnings);
+        Assert.Contains("W analizie nie przenoszę zadań między projektami, pominąłem przeniesienie „Raport kwartalny”.", plan.Warnings);
 
         var prompt = factory.Engine.LastPrompt;
         Assert.Contains("\"title\":\"Raport kwartalny\"", prompt);
         Assert.Contains("\"overdueDays\":20", prompt);
         Assert.Contains("Postponed", prompt);
+        Assert.Contains("[\"UpdateTask\",\"ScheduleTask\"]", prompt);
+        Assert.DoesNotContain("\"CreateTask\"", prompt);
         Assert.DoesNotMatch(Guids, prompt);
 
         var conversation = await client.GetFromJsonAsync<AgentConversationDetailResponse>($"/ai/agent/conversations/{plan.RunId}", MindflowApiFactory.Json);
@@ -98,6 +106,55 @@ public class AgentAnalysisApiTests(AgentApiFactory factory) : IClassFixture<Agen
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("Nie ma czego analizować.", plan!.Summary);
         Assert.Null(plan.Report);
+    }
+
+    [LocalDatabaseFact]
+    public async Task Recorded_analysis_takes_the_mode_from_the_form()
+    {
+        var user = await factory.CreateAgentUserAsync();
+        using var client = factory.CreateUserClient(user.Id);
+        factory.Engine.Transcript = "Co jest najważniejsze?";
+        factory.Engine.Respond("""{"transcript":"","summary":"Nic.","report":{"headline":"Wszystko w porządku.","items":[]},"actions":[]}""");
+        var audio = new ByteArrayContent([1, 2, 3, 4]);
+        audio.Headers.ContentType = new MediaTypeHeaderValue("audio/webm");
+        using var form = new MultipartFormDataContent { { audio, "audio", "agent.webm" }, { new StringContent("Analysis"), "mode" } };
+
+        var response = await client.PostAsync(Plan, form);
+        var plan = await response.Content.ReadFromJsonAsync<AgentPlanResponse>(MindflowApiFactory.Json);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Wszystko w porządku.", plan!.Report?.Headline);
+    }
+
+    [LocalDatabaseFact]
+    public async Task Old_overdue_tasks_do_not_push_out_current_ones()
+    {
+        var user = await factory.CreateAgentUserAsync();
+        using var client = factory.CreateUserClient(user.Id);
+        var today = Today();
+        await factory.WithDbAsync(async db =>
+        {
+            for (var i = 0; i < AgentContextBuilder.MaxOldOverdue + 5; i++)
+            {
+                db.Tasks.Add(new TaskItem
+                {
+                    Id = Guid.NewGuid(), UserId = user.Id, Content = $"Stare {i}", Priority = TaskPriority.P3,
+                    Status = TaskStatus.NotStarted, DueDate = today.AddDays(-30 - i), CreatedAt = DateTimeOffset.UtcNow
+                });
+            }
+            await db.SaveChangesAsync();
+        });
+        await AddTaskAsync(user.Id, "Dzisiejsze", today);
+        await AddTaskAsync(user.Id, "Bez terminu", null);
+        factory.Engine.Respond("""{"transcript":"","summary":"Nic.","report":{"headline":"Dużo zaległych.","items":[]},"actions":[]}""");
+
+        var response = await client.PostAsJsonAsync(Plan, new { text = "przeanalizuj", mode = "Analysis" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var prompt = factory.Engine.LastPrompt;
+        Assert.Contains("Dzisiejsze", prompt);
+        Assert.Contains("Bez terminu", prompt);
+        Assert.Equal(AgentContextBuilder.MaxOldOverdue, Regex.Matches(prompt, "\"Stare \\d+\"").Count);
     }
 
     [LocalDatabaseFact]

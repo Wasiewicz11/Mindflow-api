@@ -21,6 +21,8 @@ public record AgentHistory(IReadOnlyList<AgentTurn> Turns, bool Correction)
 public sealed class AgentPrompts(AgentContext context, AgentHistory? history, AgentMode mode = AgentMode.Plan) : IDictationPrompts
 {
     public static readonly string[] Kinds = ["CreateTask", "UpdateTask", "ScheduleTask", "AddProjectNote", "SetProjectStatus"];
+    public static readonly string[] AnalysisKinds = ["UpdateTask", "ScheduleTask"];
+    public const int MaxAnalysisActions = 15;
     public static readonly string[] ReportKinds = Enum.GetNames<AgentReportKind>();
     public const int MaxReportItems = 20;
     private static readonly string[] Priorities = ["P1", "P2", "P3", "P4"];
@@ -101,7 +103,7 @@ public sealed class AgentPrompts(AgentContext context, AgentHistory? history, Ag
           - ref: T# albo P# z bloku DANE. note: jedno krótkie zdanie uzasadnienia oparte na liczbach (np. „Przesuwane 3 razy, 12 dni po terminie.”).
         - Wnioski opieraj tylko na danych. Nie zgaduj treści zadań poza tytułem. Gdy polecenie użytkownika zawęża analizę (np. do przestrzeni, projektu albo tygodnia), trzymaj się tego zakresu.
 
-        Propozycje zmian (pole actions), tylko gdy wynikają z raportu, najwyżej 15:
+        Propozycje zmian (pole actions), tylko gdy wynikają z raportu, najwyżej {MaxAnalysisActions}:
         - UpdateTask: zmiana zadania T#. Pola: taskRef, priority (P1 = pilne, P2 = ważne, P3 = zwykłe, P4 = opcjonalne), dueDate albo clearDueDate, dueTime albo clearDueTime, status (NotStarted, InProgress, Completed). Zaległym i wielokrotnie odkładanym zadaniom proponuj realny nowy termin i rozkładaj je na kolejne dni robocze, a nie wszystkie na jutro.
         - ScheduleTask: blok w kalendarzu dla zadania z Focus. Pola: taskRef, date, start, end (HH:mm). Tylko w wolnych przedziałach z danych, między 8:00 a 18:00, bez nakładania.
         - Inne rodzaje akcji są w analizie niedozwolone. W każdej akcji wypełnij tylko pola jej rodzaju, pozostałe ustaw na null, false albo pustą listę. Nie twórz akcji, które niczego nie zmieniają.
@@ -134,13 +136,15 @@ public sealed class AgentPrompts(AgentContext context, AgentHistory? history, Ag
         ? "Powyżej jest nagranie polecenia użytkownika. Przepisz je do pola transcript i przygotuj analizę."
         : "Powyżej jest nagranie polecenia użytkownika. Przepisz je do pola transcript i przygotuj propozycję zmian.";
 
+    private string[] ActionKinds => mode == AgentMode.Analysis ? AnalysisKinds : Kinds;
+
     public string SchemaName => mode == AgentMode.Analysis ? "agent_analysis" : "agent_plan";
 
     public object GeminiSchema(DictationContext dictationContext)
     {
         var text = new Dictionary<string, object> { ["type"] = "STRING", ["nullable"] = true };
         var properties = Fields.ToDictionary(field => field, _ => (object)text);
-        properties["kind"] = new Dictionary<string, object> { ["type"] = "STRING", ["enum"] = Kinds };
+        properties["kind"] = new Dictionary<string, object> { ["type"] = "STRING", ["enum"] = ActionKinds };
         properties["clearDueDate"] = new { type = "BOOLEAN" };
         properties["clearDueTime"] = new { type = "BOOLEAN" };
         properties["priority"] = new Dictionary<string, object> { ["type"] = "STRING", ["nullable"] = true, ["enum"] = Priorities };
@@ -210,7 +214,7 @@ public sealed class AgentPrompts(AgentContext context, AgentHistory? history, Ag
     {
         var text = new { type = new[] { "string", "null" } };
         var properties = Fields.ToDictionary(field => field, _ => (object)text);
-        properties["kind"] = new { type = "string", @enum = Kinds };
+        properties["kind"] = new { type = "string", @enum = ActionKinds };
         properties["clearDueDate"] = new { type = "boolean" };
         properties["clearDueTime"] = new { type = "boolean" };
         properties["priority"] = new Dictionary<string, object>

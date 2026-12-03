@@ -77,7 +77,7 @@ public class AgentService(
             throw new AiProviderException("Nie udało się połączyć z dostawcą AI.", StatusCodes.Status502BadGateway);
         }
 
-        var draft = AgentPlanParser.Parse(result.Json, context, MaxActions, mode);
+        var draft = AgentPlanParser.Parse(result.Json, context, analysis ? AgentPrompts.MaxAnalysisActions : MaxActions, mode);
         var transcript = input.IsAudio ? (result.Transcript ?? draft.Transcript).Trim() : DictationInputRules.CleanText(input.Text);
         var run = new AiAgentRun
         {

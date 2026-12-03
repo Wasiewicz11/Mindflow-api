@@ -217,6 +217,11 @@ public sealed partial class AgentPlanParser
         if (!TryEnum<TaskPriority>(item, "priority", out var priority)) return $"{label}: nieprawidłowy priorytet.";
         if (!TryEnum<TaskStatus>(item, "status", out var status)) return $"{label}: nieprawidłowy status.";
         var projectRef = Text(item, "projectRef");
+        if (mode == AgentMode.Analysis && !string.IsNullOrWhiteSpace(projectRef))
+        {
+            warnings.Add($"W analizie nie przenoszę zadań między projektami, pominąłem przeniesienie „{Short(task.Title)}”.");
+            projectRef = null;
+        }
         var project = context.Project(projectRef);
         if (!string.IsNullOrWhiteSpace(projectRef) && project is null) return $"{label}: nie znam projektu {Short(projectRef)}.";
 
