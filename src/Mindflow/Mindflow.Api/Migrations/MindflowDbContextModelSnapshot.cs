@@ -843,6 +843,10 @@ namespace Mindflow.Api.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("source");
 
+                    b.Property<Guid?>("SpaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("space_id");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -879,6 +883,9 @@ namespace Mindflow.Api.Migrations
 
                     b.HasIndex("ProjectId")
                         .HasDatabaseName("ix_notes_project_id");
+
+                    b.HasIndex("SpaceId")
+                        .HasDatabaseName("ix_notes_space_id");
 
                     b.HasIndex("UserId", "ClientId")
                         .IsUnique()
@@ -2583,6 +2590,12 @@ namespace Mindflow.Api.Migrations
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_notes_projects_project_id");
+
+                    b.HasOne("Mindflow.Api.Models.Space", null)
+                        .WithMany()
+                        .HasForeignKey("SpaceId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_notes_spaces_space_id");
 
                     b.HasOne("Mindflow.Api.Models.User", null)
                         .WithMany()

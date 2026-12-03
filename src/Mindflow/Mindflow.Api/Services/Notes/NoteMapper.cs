@@ -18,7 +18,8 @@ public static class NoteMapper
         note.JournalDate,
         note.CreatedAt,
         note.UpdatedAt,
-        pendingSuggestions);
+        pendingSuggestions,
+        note.SpaceId);
 
     public static NoteResponse ToResponse(Note note, IReadOnlyList<NoteSuggestionResponse>? suggestions = null) => new(
         note.Id,
@@ -35,7 +36,8 @@ public static class NoteMapper
         note.Transcript,
         note.CreatedAt,
         note.UpdatedAt,
-        suggestions ?? []);
+        suggestions ?? [],
+        note.SpaceId);
 
     public static NoteSuggestionResponse ToSuggestion(NoteTaskSuggestion s, string? projectName) => new(
         s.Id,

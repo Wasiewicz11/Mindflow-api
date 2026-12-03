@@ -12,6 +12,7 @@ public class Note
     public string Content { get; set; } = "";
     public List<string> Tags { get; set; } = new();
     public Guid? ProjectId { get; set; }
+    public Guid? SpaceId { get; set; }
     public NoteSource Source { get; set; }
     public NoteStatus Status { get; set; }
     public string? Transcript { get; set; }

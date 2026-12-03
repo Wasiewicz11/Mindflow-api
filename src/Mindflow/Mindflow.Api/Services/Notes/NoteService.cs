@@ -49,7 +49,7 @@ public class NoteService(
     public async Task<NoteResponse> CreateAsync(SaveNoteRequest request, CancellationToken ct = default)
     {
         var userId = await currentUser.GetCurrentUserIdAsync();
-        await EnsureProjectAsync(request.ProjectId, userId);
+        await EnsurePlaceAsync(request, null, userId);
         var now = DateTimeOffset.UtcNow;
         var note = new Note
         {
@@ -59,6 +59,8 @@ public class NoteService(
             Content = request.Content ?? "",
             Tags = NoteText.NormalizeTags(request.Tags),
             ProjectId = request.ProjectId,
+            SpaceId = request.SpaceId,
+            EventDate = request.EventDate,
             Source = NoteSource.App,
             Status = NoteStatus.Ready,
             ReviewedAt = now,
@@ -76,12 +78,14 @@ public class NoteService(
         var userId = await currentUser.GetCurrentUserIdAsync();
         var note = await FindOwnAsync(id, userId, ct);
         if (note.Status == NoteStatus.Processing) throw new BadRequestException("Notatka jest jeszcze przetwarzana.");
-        if (request.ProjectId != note.ProjectId) await EnsureProjectAsync(request.ProjectId, userId);
+        await EnsurePlaceAsync(request, note, userId);
 
         note.Title = request.Title?.Trim() ?? "";
         note.Content = request.Content ?? "";
         note.Tags = NoteText.NormalizeTags(request.Tags);
         note.ProjectId = request.ProjectId;
+        note.SpaceId = request.SpaceId;
+        note.EventDate = request.EventDate;
         note.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
         await NotifySafelyAsync(() => notifier.NoteUpdatedAsync(userId, note.Id));
@@ -209,10 +213,14 @@ public class NoteService(
         await db.Notes.FirstOrDefaultAsync(n => n.Id == id && n.UserId == userId, ct)
         ?? throw new NotFoundException("Nie znaleziono notatki.");
 
-    private async Task EnsureProjectAsync(Guid? projectId, Guid userId)
+    private async Task EnsurePlaceAsync(SaveNoteRequest request, Note? note, Guid userId)
     {
-        if (projectId is { } id && !await access.CanAccessProjectAsync(id, userId))
+        if (request.ProjectId is not null && request.SpaceId is not null)
+            throw new BadRequestException("Notatka może należeć do projektu albo do przestrzeni, nie do obu naraz.");
+        if (request.ProjectId is { } projectId && projectId != note?.ProjectId && !await access.CanAccessProjectAsync(projectId, userId))
             throw new BadRequestException("Nie masz dostępu do tego projektu.");
+        if (request.SpaceId is { } spaceId && spaceId != note?.SpaceId && !await access.CanAccessSpaceAsync(spaceId, userId))
+            throw new BadRequestException("Nie masz dostępu do tej przestrzeni.");
     }
 
     private async Task NotifySafelyAsync(Func<Task> send)

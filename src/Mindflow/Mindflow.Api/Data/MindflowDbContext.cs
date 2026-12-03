@@ -618,6 +618,10 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
                 .WithMany()
                 .HasForeignKey(n => n.ProjectId)
                 .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne<Space>()
+                .WithMany()
+                .HasForeignKey(n => n.SpaceId)
+                .OnDelete(DeleteBehavior.SetNull);
             entity.HasIndex(n => new { n.UserId, n.UpdatedAt });
             entity.HasIndex(n => new { n.UserId, n.ClientId })
                 .IsUnique()
