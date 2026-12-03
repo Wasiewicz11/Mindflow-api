@@ -16,7 +16,8 @@ public record NoteListItemResponse(
     DateOnly? JournalDate,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    int PendingSuggestions);
+    int PendingSuggestions,
+    Guid? SpaceId = null);
 
 public record NoteResponse(
     Guid Id,
@@ -33,7 +34,8 @@ public record NoteResponse(
     string? Transcript,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    IReadOnlyList<NoteSuggestionResponse> Suggestions);
+    IReadOnlyList<NoteSuggestionResponse> Suggestions,
+    Guid? SpaceId = null);
 
 public record JournalDayResponse(DateOnly Date, Guid NoteId, string Preview, DateTimeOffset UpdatedAt);
 
@@ -65,7 +67,9 @@ public record SaveNoteRequest(
     [MaxLength(200)] string? Title,
     [MaxLength(100_000)] string? Content,
     IReadOnlyList<string>? Tags,
-    Guid? ProjectId);
+    Guid? ProjectId,
+    Guid? SpaceId = null,
+    DateOnly? EventDate = null);
 
 public record ImportNoteItem(
     [Required, MaxLength(64)] string ClientId,

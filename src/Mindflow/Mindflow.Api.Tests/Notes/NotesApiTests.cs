@@ -88,6 +88,42 @@ public class NotesApiTests(MindflowApiFactory factory) : IClassFixture<MindflowA
     }
 
     [LocalDatabaseFact]
+    public async Task Note_keeps_its_space_and_date_and_lists_them()
+    {
+        var (client, userId) = await CreateClientAsync();
+        var space = await factory.CreateSpaceAsync(userId, "KNS");
+        var date = new DateOnly(2026, 12, 4);
+
+        var created = await ReadAsync<NoteResponse>(client.PostAsJsonAsync("/notes", new SaveNoteRequest("Spotkanie", "a", null, null, space.Id, date), MindflowApiFactory.Json));
+        var list = await client.GetFromJsonAsync<List<NoteListItemResponse>>("/notes", MindflowApiFactory.Json);
+        var cleared = await ReadAsync<NoteResponse>(client.PutAsJsonAsync($"/notes/{created.Id}", new SaveNoteRequest("Spotkanie", "a", null, null), MindflowApiFactory.Json));
+
+        Assert.Equal((space.Id, (Guid?)null, date), (created.SpaceId!.Value, created.ProjectId, created.EventDate!.Value));
+        var item = Assert.Single(list!);
+        Assert.Equal((space.Id, date), (item.SpaceId!.Value, item.EventDate!.Value));
+        Assert.Equal(((Guid?)null, (DateOnly?)null), (cleared.SpaceId, cleared.EventDate));
+    }
+
+    [LocalDatabaseFact]
+    public async Task Note_belongs_to_a_project_or_an_own_space_but_not_both()
+    {
+        var (client, userId) = await CreateClientAsync();
+        var stranger = await factory.CreateUserAsync();
+        var foreign = await factory.CreateSpaceAsync(stranger.Id, "Cudza");
+        var space = await factory.CreateSpaceAsync(userId, "KNS");
+        var project = await factory.CreateProjectAsync(userId, "Mindflow", space.Id);
+        var note = await ReadAsync<NoteResponse>(client.PostAsJsonAsync("/notes", new SaveNoteRequest("A", "a", null, project.Id), MindflowApiFactory.Json));
+
+        var both = await client.PutAsJsonAsync($"/notes/{note.Id}", new SaveNoteRequest("A", "a", null, project.Id, space.Id), MindflowApiFactory.Json);
+        var stolen = await client.PostAsJsonAsync("/notes", new SaveNoteRequest("B", "b", null, null, foreign.Id), MindflowApiFactory.Json);
+        var moved = await ReadAsync<NoteResponse>(client.PutAsJsonAsync($"/notes/{note.Id}", new SaveNoteRequest("A", "a", null, null, space.Id), MindflowApiFactory.Json));
+
+        Assert.Equal(HttpStatusCode.BadRequest, both.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, stolen.StatusCode);
+        Assert.Equal(((Guid?)null, (Guid?)space.Id), (moved.ProjectId, moved.SpaceId));
+    }
+
+    [LocalDatabaseFact]
     public async Task Import_is_idempotent_and_keeps_creation_dates()
     {
         var (client, _) = await CreateClientAsync();
