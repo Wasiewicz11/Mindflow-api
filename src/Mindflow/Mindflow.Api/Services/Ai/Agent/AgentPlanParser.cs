@@ -16,21 +16,28 @@ public sealed partial class AgentPlanParser
     private const int MaxSubtasks = 20;
     private const int MaxSummary = 1000;
     private const int MaxTranscript = 5000;
+    private const int MaxHeadline = 600;
+    private const int MaxReportNote = 300;
 
     private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
     private static readonly string[] Weekdays = ["nd", "pn", "wt", "śr", "cz", "pt", "sb"];
 
     private readonly AgentContext context;
+    private readonly AgentMode mode;
     private readonly List<AgentAction> actions = [];
     private readonly List<string> warnings = [];
     private readonly Dictionary<string, int> newTasks = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Guid, int> taskUpdates = [];
     private readonly Dictionary<Guid, int> projectStatuses = [];
 
-    private AgentPlanParser(AgentContext context) => this.context = context;
+    private AgentPlanParser(AgentContext context, AgentMode mode)
+    {
+        this.context = context;
+        this.mode = mode;
+    }
 
-    public static AgentDraft Parse(string? raw, AgentContext context, int maxActions) =>
-        new AgentPlanParser(context).Run(raw, maxActions);
+    public static AgentDraft Parse(string? raw, AgentContext context, int maxActions, AgentMode mode = AgentMode.Plan) =>
+        new AgentPlanParser(context, mode).Run(raw, maxActions);
 
     private AgentDraft Run(string? raw, int maxActions)
     {
@@ -61,13 +68,67 @@ public sealed partial class AgentPlanParser
             }
         }
 
-        var summary = Clip(Text(root, "summary")?.Trim(), MaxSummary);
+        var report = mode == AgentMode.Analysis ? Report(root) : null;
+        var summary = Text(root, "summary")?.Trim();
+        summary = Clip(mode == AgentMode.Analysis ? Humanize(summary) : summary, MaxSummary);
         return new AgentDraft(
             Clip(Text(root, "transcript")?.Trim(), MaxTranscript) ?? "",
             string.IsNullOrEmpty(summary) ? DefaultSummary() : summary,
             actions,
-            warnings);
+            warnings,
+            report);
     }
+
+    private AgentReport? Report(JsonElement root)
+    {
+        if (!root.TryGetProperty("report", out var report) || report.ValueKind != JsonValueKind.Object) return null;
+
+        var items = new List<AgentReportItem>();
+        if (report.TryGetProperty("items", out var list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in list.EnumerateArray())
+            {
+                if (items.Count >= AgentPrompts.MaxReportItems)
+                {
+                    warnings.Add($"Pokazuję tylko pierwsze {AgentPrompts.MaxReportItems} pozycji analizy.");
+                    break;
+                }
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                var entry = ReportItem(item, out var warning);
+                if (entry is not null) items.Add(entry);
+                if (warning is not null) warnings.Add(warning);
+            }
+        }
+
+        var headline = Clip(Humanize(Collapse(Text(report, "headline"))), MaxHeadline) ?? "";
+        return headline.Length == 0 && items.Count == 0 ? null : new AgentReport(headline, items);
+    }
+
+    private AgentReportItem? ReportItem(JsonElement item, out string? warning)
+    {
+        warning = null;
+        if (!TryEnum<AgentReportKind>(item, "kind", out var kind) || kind is null)
+        {
+            warning = "Pominąłem pozycję analizy o nieznanym rodzaju.";
+            return null;
+        }
+
+        var reference = Text(item, "ref")?.Trim();
+        var note = Clip(Humanize(Collapse(Text(item, "note"))), MaxReportNote) ?? "";
+        if (context.Task(reference) is { } task)
+        {
+            var project = context.ProjectById(task.ProjectId);
+            return new AgentReportItem(kind.Value, task.Title, task.Id, project?.Id, project?.Name, note);
+        }
+        if (context.Project(reference) is { } found)
+            return new AgentReportItem(kind.Value, found.Name, null, found.Id, null, note);
+
+        warning = $"Pominąłem pozycję analizy: nie znam {Short(string.IsNullOrEmpty(reference) ? "brak" : reference)}.";
+        return null;
+    }
+
+    private string? Humanize(string? text) => text is null ? null : TaskRefPattern().Replace(text, match =>
+        context.Task(match.Value) is { } task ? $"„{task.Title}”" : match.Value);
 
     private string? Add(JsonElement item)
     {
@@ -79,7 +140,18 @@ public sealed partial class AgentPlanParser
                 : $"Pominąłem nieznany rodzaj zmiany „{Short(kind ?? "brak")}”.";
         }
 
-        return Enum.Parse<AgentActionKind>(kind) switch
+        var parsed = Enum.Parse<AgentActionKind>(kind);
+        if (mode == AgentMode.Analysis && parsed is not (AgentActionKind.UpdateTask or AgentActionKind.ScheduleTask))
+        {
+            return parsed switch
+            {
+                AgentActionKind.CreateTask => "W analizie nie proponuję nowych zadań, pominąłem jedno.",
+                AgentActionKind.AddProjectNote => "W analizie nie proponuję wpisów w dzienniku, pominąłem jeden.",
+                _ => "W analizie nie zmieniam statusów projektów, pominąłem jeden."
+            };
+        }
+
+        return parsed switch
         {
             AgentActionKind.CreateTask => CreateTask(item),
             AgentActionKind.UpdateTask => UpdateTask(item),
@@ -431,4 +503,7 @@ public sealed partial class AgentPlanParser
 
     [GeneratedRegex("^N[0-9]{1,3}$")]
     private static partial Regex NewRefPattern();
+
+    [GeneratedRegex(@"\bT[0-9]{1,4}\b")]
+    private static partial Regex TaskRefPattern();
 }

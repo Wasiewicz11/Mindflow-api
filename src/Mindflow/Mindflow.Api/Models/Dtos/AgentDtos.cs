@@ -5,7 +5,7 @@ using Mindflow.Api.Services.Ai.Agent;
 
 namespace Mindflow.Api.Models.Dtos;
 
-public record AgentPlanRequest([Required, MaxLength(5000)] string Text, Guid? PreviousRunId);
+public record AgentPlanRequest([Required, MaxLength(5000)] string Text, Guid? PreviousRunId, AgentMode Mode = AgentMode.Plan);
 
 public record AgentActionResponse(
     int Id,
@@ -26,7 +26,8 @@ public record AgentPlanResponse(
     string Model,
     string Source,
     AiUsageResponse Usage,
-    bool Lite);
+    bool Lite,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AgentReport? Report = null);
 
 public record AgentApplyRequest([Required] IReadOnlyList<int> ActionIds);
 
@@ -57,6 +58,7 @@ public record AgentConversationTurnResponse(
     IReadOnlyList<AgentActionResult>? Results,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AgentActionResult>? UndoResults,
     bool CanApply,
-    bool CanUndo);
+    bool CanUndo,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AgentReport? Report = null);
 
 public record AgentConversationDetailResponse(Guid Id, IReadOnlyList<AgentConversationTurnResponse> Turns);

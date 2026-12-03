@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Mindflow.Api.Models.Dtos;
+using Mindflow.Api.Models.Enums;
 using Mindflow.Api.Services.Ai;
 using Mindflow.Api.Services.Ai.Agent;
 using Mindflow.Api.Services.Ai.Dictation;
@@ -20,14 +21,14 @@ public class AgentController(IAgentService agentService) : ControllerBase
     [Consumes("application/json")]
     [EnableRateLimiting(AiRateLimits.Policy)]
     public async Task<IActionResult> PlanFromText([FromBody] AgentPlanRequest request, CancellationToken ct)
-        => Ok(await agentService.PlanAsync(new DictationInput(request.Text, null, null), request.PreviousRunId, ct));
+        => Ok(await agentService.PlanAsync(new DictationInput(request.Text, null, null), request.PreviousRunId, request.Mode, ct));
 
     [HttpPost("plan")]
     [Consumes("multipart/form-data")]
     [EnableRateLimiting(AiRateLimits.Policy)]
     [RequestSizeLimit(MaxUploadBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadBytes)]
-    public async Task<IActionResult> PlanFromAudio(IFormFile audio, [FromForm] Guid? previousRunId, CancellationToken ct)
+    public async Task<IActionResult> PlanFromAudio(IFormFile audio, [FromForm] Guid? previousRunId, CancellationToken ct, [FromForm] AgentMode mode = AgentMode.Plan)
     {
         if (audio.Length == 0)
             return BadRequest(new { error = "Nagranie jest puste." });
@@ -37,7 +38,7 @@ public class AgentController(IAgentService agentService) : ControllerBase
         await stream.CopyToAsync(buffer, ct);
 
         var input = new DictationInput(null, buffer.ToArray(), AudioFormats.Normalize(audio.ContentType));
-        return Ok(await agentService.PlanAsync(input, previousRunId, ct));
+        return Ok(await agentService.PlanAsync(input, previousRunId, mode, ct));
     }
 
     [HttpPost("runs/{runId:guid}/apply")]
