@@ -51,10 +51,15 @@ public record AgentAction
     public Guid? StatusAfter { get; init; }
 }
 
-/// <summary>What is stored in <c>ai_agent_runs.plan_json</c>.</summary>
-public record AgentPlan(IReadOnlyList<AgentAction> Actions, IReadOnlyDictionary<string, Guid> Refs, IReadOnlyList<string>? Warnings = null);
+/// <summary>One finding of an analysis about a task or a project, with names resolved on the server.</summary>
+public record AgentReportItem(AgentReportKind Kind, string Title, Guid? TaskId, Guid? ProjectId, string? ProjectName, string Note);
 
-public record AgentDraft(string Transcript, string Summary, IReadOnlyList<AgentAction> Actions, IReadOnlyList<string> Warnings);
+public record AgentReport(string Headline, IReadOnlyList<AgentReportItem> Items);
+
+/// <summary>What is stored in <c>ai_agent_runs.plan_json</c>.</summary>
+public record AgentPlan(IReadOnlyList<AgentAction> Actions, IReadOnlyDictionary<string, Guid> Refs, IReadOnlyList<string>? Warnings = null, AgentReport? Report = null);
+
+public record AgentDraft(string Transcript, string Summary, IReadOnlyList<AgentAction> Actions, IReadOnlyList<string> Warnings, AgentReport? Report = null);
 
 /// <summary>What is stored in <c>ai_agent_runs.results_json</c>.</summary>
 public record AgentRunResults(IReadOnlyList<AgentActionResult> Applied, IReadOnlyList<AgentActionResult>? Undone = null);

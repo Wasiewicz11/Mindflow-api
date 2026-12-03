@@ -13,7 +13,12 @@ public record AgentProject(
     Guid StatusTemplateId,
     Guid? StatusId,
     IReadOnlyList<AgentStatusOption> Statuses,
-    string? SpaceName = null)
+    string? SpaceName = null,
+    int Open = 0,
+    int Overdue = 0,
+    int Done14 = 0,
+    int Minutes14 = 0,
+    int? LastNoteDays = null)
 {
     public string? StatusName => Statuses.FirstOrDefault(s => s.Id == StatusId)?.Name;
 }
@@ -27,7 +32,11 @@ public record AgentTask(
     TaskPriority Priority,
     DateOnly? DueDate,
     TimeOnly? DueTime,
-    decimal? EstimatedHours);
+    decimal? EstimatedHours,
+    int Postponed = 0,
+    int AgeDays = 0,
+    int IdleDays = 0,
+    int? OverdueDays = null);
 
 public record AgentBusySlot(DateOnly Date, TimeOnly? Start, TimeOnly? End, string? TaskRef);
 

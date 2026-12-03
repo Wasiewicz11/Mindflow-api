@@ -41,7 +41,7 @@ public class AgentService(
 
     private readonly DictationOptions _options = options.Value.Dictation;
 
-    public async Task<AgentPlanResponse> PlanAsync(DictationInput input, Guid? previousRunId, CancellationToken ct = default)
+    public async Task<AgentPlanResponse> PlanAsync(DictationInput input, Guid? previousRunId, AgentMode mode, CancellationToken ct = default)
     {
         var userId = await EnsureEnabledAsync(ct);
         Validate(input);
@@ -55,8 +55,9 @@ public class AgentService(
         var engine = engines.FirstOrDefault(e => e.Provider == credentials.Provider)
             ?? throw new ServiceUnavailableException("Ten dostawca AI nie obsługuje agenta.");
 
-        var context = await contextBuilder.BuildAsync(userId, ct);
-        var prompts = new AgentPrompts(context, history);
+        var analysis = mode == AgentMode.Analysis;
+        var context = await contextBuilder.BuildAsync(userId, ct, allOverdue: analysis);
+        var prompts = new AgentPrompts(context, history, mode);
         var started = Stopwatch.GetTimestamp();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds));
@@ -76,7 +77,7 @@ public class AgentService(
             throw new AiProviderException("Nie udało się połączyć z dostawcą AI.", StatusCodes.Status502BadGateway);
         }
 
-        var draft = AgentPlanParser.Parse(result.Json, context, MaxActions);
+        var draft = AgentPlanParser.Parse(result.Json, context, analysis ? AgentPrompts.MaxAnalysisActions : MaxActions, mode);
         var transcript = input.IsAudio ? (result.Transcript ?? draft.Transcript).Trim() : DictationInputRules.CleanText(input.Text);
         var run = new AiAgentRun
         {
@@ -89,7 +90,7 @@ public class AgentService(
             Summary = Clip(draft.Summary, 2000),
             Provider = credentials.Provider,
             Model = Clip(result.Model, 100),
-            PlanJson = JsonSerializer.Serialize(new AgentPlan(draft.Actions, context.RefMap(), draft.Warnings), Json),
+            PlanJson = JsonSerializer.Serialize(new AgentPlan(draft.Actions, context.RefMap(), draft.Warnings, draft.Report), Json),
             PreviousRunId = previous?.Id
         };
         db.AiAgentRuns.Add(run);
@@ -97,8 +98,8 @@ public class AgentService(
         await db.SaveChangesAsync(ct);
 
         logger.LogInformation(
-            "Agent plan via {Provider}/{Model} ({Source}, lite: {Lite}): {Actions} actions, {Warnings} warnings, {Tasks} tasks and {Projects} projects in context, {ElapsedMs} ms.",
-            credentials.Provider, result.Model, credentials.Source, reservation.Lite, draft.Actions.Count, draft.Warnings.Count,
+            "Agent {Mode} via {Provider}/{Model} ({Source}, lite: {Lite}): {Actions} actions, {Findings} findings, {Warnings} warnings, {Tasks} tasks and {Projects} projects in context, {ElapsedMs} ms.",
+            mode, credentials.Provider, result.Model, credentials.Source, reservation.Lite, draft.Actions.Count, draft.Report?.Items.Count ?? 0, draft.Warnings.Count,
             context.Tasks.Count, context.Projects.Count, (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
 
         return new AgentPlanResponse(
@@ -111,7 +112,8 @@ public class AgentService(
             result.Model,
             AiSettingsService.SourceName(credentials.Source),
             reservation.Usage,
-            reservation.Lite);
+            reservation.Lite,
+            draft.Report);
     }
 
     public async Task DiscardAsync(Guid runId, CancellationToken ct = default)
@@ -251,7 +253,8 @@ public class AgentService(
             results?.Undone,
             run.Status == AiAgentRunStatus.Proposed && run.CreatedAt >= now - ProposalLifetime,
             run.Status == AiAgentRunStatus.Applied && run.AppliedAt >= now - UndoWindow
-                && results?.Applied.Any(r => r.Status == AgentActionResultStatus.Applied) == true);
+                && results?.Applied.Any(r => r.Status == AgentActionResultStatus.Applied) == true,
+            plan.Report);
     }
 
     private static AgentActionResponse ToResponse(AgentAction action) =>
