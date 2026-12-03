@@ -19,7 +19,7 @@ public class DictationEngineTests
     private static readonly AiCredentials Gemini = new(AiProvider.Gemini, "gemini-key", "gemini-3.5-flash", AiKeySource.Server);
     private static readonly DictationInput Audio = new(null, [1, 2, 3, 4], "audio/webm");
 
-    private static GeminiDictationEngine CreateGemini(FakeAiHandler handler) =>
+    private static GeminiDictationEngine CreateGemini(HttpMessageHandler handler) =>
         new(new GeminiApi(new HttpClient(handler)), Options.Create(new AiOptions()), NullLogger<GeminiDictationEngine>.Instance);
 
     [Fact]
@@ -58,6 +58,30 @@ public class DictationEngineTests
 
         Assert.Equal(2, handler.Requests.Count);
         Assert.Equal("gemini-3.5-flash-lite", result.Model);
+    }
+
+    [Fact]
+    public async Task Gemini_switches_to_the_fallback_model_when_the_main_one_does_not_answer_in_time()
+    {
+        var handler = new HangingModelHandler("gemini-3.5-flash:", Answer);
+        var options = new AiOptions();
+        options.Dictation.FallbackAfterSeconds = 1;
+        var engine = new GeminiDictationEngine(new GeminiApi(new HttpClient(handler)), Options.Create(options), NullLogger<GeminiDictationEngine>.Instance);
+
+        var result = await engine.RunAsync(Gemini, Audio, Context, TaskDictationPrompts.Instance, CancellationToken.None);
+
+        Assert.Equal(["gemini-3.5-flash", "gemini-3.5-flash-lite"], handler.Models);
+        Assert.Equal("gemini-3.5-flash-lite", result.Model);
+    }
+
+    [Fact]
+    public async Task Gemini_gives_up_without_fallback_when_the_caller_cancels()
+    {
+        var handler = new HangingModelHandler("gemini-3.5-flash:", Answer);
+        using var caller = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateGemini(handler).RunAsync(Gemini, Audio, Context, TaskDictationPrompts.Instance, caller.Token));
+        Assert.Equal(["gemini-3.5-flash"], handler.Models);
     }
 
     [Fact]
@@ -104,5 +128,18 @@ public class DictationEngineTests
     public void Normalizes_browser_audio_types(string? contentType, string? expected)
     {
         Assert.Equal(expected, AudioFormats.Normalize(contentType));
+    }
+
+    private sealed class HangingModelHandler(string hangingPath, string answer) : HttpMessageHandler
+    {
+        public List<string> Models { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            lock (Models) Models.Add(path[(path.LastIndexOf('/') + 1)..path.LastIndexOf(':')]);
+            if (path.EndsWith(hangingPath + "generateContent", StringComparison.Ordinal)) await Task.Delay(Timeout.Infinite, cancellationToken);
+            return FakeAiHandler.Json(answer);
+        }
     }
 }

@@ -14,13 +14,23 @@ public class GeminiDictationEngine(GeminiApi gemini, IOptions<AiOptions> options
 
     public async Task<DictationEngineResult> RunAsync(AiCredentials credentials, DictationInput input, DictationContext context, IDictationPrompts prompts, CancellationToken ct)
     {
+        if (!CanFallBack(credentials.Model))
+            return await CallAsync(credentials.ApiKey, credentials.Model, input, context, prompts, ct);
+
+        using var main = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        main.CancelAfter(TimeSpan.FromSeconds(_options.FallbackAfterSeconds));
         try
         {
-            return await CallAsync(credentials.ApiKey, credentials.Model, input, context, prompts, ct);
+            return await CallAsync(credentials.ApiKey, credentials.Model, input, context, prompts, main.Token);
         }
-        catch (AiProviderException ex) when (ex.Retryable && CanFallBack(credentials.Model))
+        catch (AiProviderException ex) when (ex.Retryable)
         {
             logger.LogWarning("Gemini model {Model} failed with {Status}; retrying on {Fallback}.", credentials.Model, ex.StatusCode, _options.GeminiFallbackModel);
+            return await CallAsync(credentials.ApiKey, _options.GeminiFallbackModel, input, context, prompts, ct);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning("Gemini model {Model} did not answer in {Seconds} s; retrying on {Fallback}.", credentials.Model, _options.FallbackAfterSeconds, _options.GeminiFallbackModel);
             return await CallAsync(credentials.ApiKey, _options.GeminiFallbackModel, input, context, prompts, ct);
         }
     }
