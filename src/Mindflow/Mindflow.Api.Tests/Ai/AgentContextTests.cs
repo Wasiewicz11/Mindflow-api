@@ -47,12 +47,58 @@ public class AgentContextTests(AiApiFactory factory) : IClassFixture<AiApiFactor
 
         Assert.Equal(["Telefon do klienta", "Bez terminu"], context.Tasks.Select(t => t.Title));
         Assert.Contains("{\"ref\":\"T1\",\"title\":\"Telefon do klienta\",\"project\":\"P1\",\"status\":\"NotStarted\",\"priority\":\"P3\"", prompt);
-        Assert.Contains($"{{\"ref\":\"P1\",\"name\":\"Rendmark\",\"space\":\"{space.Name}\",\"statuses\":[\"W toku\",\"Wstrzymany\",\"Zakończony\"]}}", prompt);
+        Assert.Contains($"{{\"ref\":\"P1\",\"name\":\"Rendmark\",\"space\":\"{space.Name}\",\"statuses\":[\"W toku\",\"Wstrzymany\",\"Zakończony\"],\"open\":1,\"overdue\":0,\"done14\":0,\"minutes14\":0,\"lastNoteDays\":0}}", prompt);
         Assert.Contains($"{{\"date\":\"{today:yyyy-MM-dd}\",\"start\":\"10:00\",\"end\":\"11:00\",\"task\":\"T1\"}}", prompt);
         Assert.Contains($"{{\"date\":\"{today:yyyy-MM-dd}\",\"start\":\"13:00\",\"end\":\"13:30\"}}", prompt);
         foreach (var hidden in new[] { "SEKRETNY OPIS", "Tajne podzadanie", "Prywatne spotkanie", "Wizyta u lekarza", "Wpis z dziennika", "Stare zadanie", "Odległe zadanie", "Zrobione zadanie", "Zadanie w koszu", "Cudze zadanie", user.Email, "Test User" })
             Assert.DoesNotContain(hidden, prompt);
         Assert.DoesNotMatch(Guids, prompt);
+    }
+
+    [LocalDatabaseFact]
+    public async Task Prompt_carries_numbers_about_postponing_idleness_and_project_pace_but_no_new_text()
+    {
+        var user = await factory.CreateUserAsync();
+        var space = await factory.CreateSpaceAsync(user.Id);
+        var project = await factory.CreateProjectAsync(user.Id, "Rendmark", space.Id);
+        var today = Today();
+        var now = DateTimeOffset.UtcNow;
+        var late = await AddTaskAsync(user.Id, "Raport kwartalny", today.AddDays(-3), project.Id, task => task.CreatedAt = now.AddDays(-10));
+        await AddTaskAsync(user.Id, "Bez terminu", null, project.Id);
+        var done = await AddTaskAsync(user.Id, "Ukończony tajny tytuł", today.AddDays(-5), project.Id, task => { task.Status = TaskStatus.Completed; task.IsCompleted = true; });
+        await factory.WithDbAsync(async db =>
+        {
+            db.TaskActivityEvents.AddRange(
+                Event(user.Id, late.Id, project.Id, TaskActivityEventType.TaskPostponed, now.AddDays(-6)),
+                Event(user.Id, late.Id, project.Id, TaskActivityEventType.TaskPostponed, now.AddDays(-4)),
+                Event(user.Id, done.Id, project.Id, TaskActivityEventType.TaskCompleted, now.AddDays(-5)),
+                Event(user.Id, done.Id, project.Id, TaskActivityEventType.TaskCompleted, now.AddDays(-20)));
+            db.TaskTimeEntries.AddRange(TimeEntry(user.Id, project.Id, today.AddDays(-3), 90), TimeEntry(user.Id, project.Id, today.AddDays(-20), 30));
+            db.ProgressEntries.Add(new ProgressEntry { Id = Guid.NewGuid(), ProjectId = project.Id, Content = "Tajna treść dziennika", UserId = user.Id, CreatedAt = now.AddDays(-6), UpdatedAt = now.AddDays(-6) });
+            await db.SaveChangesAsync();
+        });
+
+        var prompt = Prompt(await BuildAsync(user.Id));
+
+        Assert.Contains("\"title\":\"Raport kwartalny\",\"project\":\"P1\",\"status\":\"NotStarted\",\"priority\":\"P3\",\"dueDate\":", prompt);
+        Assert.Contains("\"postponed\":2,\"ageDays\":10,\"idleDays\":4,\"overdueDays\":3}", prompt);
+        Assert.Contains("\"title\":\"Bez terminu\",\"project\":\"P1\",\"status\":\"NotStarted\",\"priority\":\"P3\",\"ageDays\":0,\"idleDays\":0}", prompt);
+        Assert.Contains("\"open\":2,\"overdue\":1,\"done14\":1,\"minutes14\":90,\"lastNoteDays\":6}", prompt);
+        Assert.DoesNotContain("Tajna treść", prompt);
+        Assert.DoesNotContain("Ukończony tajny tytuł", prompt);
+        Assert.DoesNotMatch(Guids, prompt);
+    }
+
+    [LocalDatabaseFact]
+    public async Task Analysis_also_sees_tasks_overdue_for_longer_than_two_weeks()
+    {
+        var user = await factory.CreateUserAsync();
+        var today = Today();
+        await AddTaskAsync(user.Id, "Dawno zaległe", today.AddDays(-40));
+        await AddTaskAsync(user.Id, "Na dziś", today);
+
+        Assert.Equal(["Na dziś"], (await BuildAsync(user.Id)).Tasks.Select(t => t.Title));
+        Assert.Equal(["Dawno zaległe", "Na dziś"], (await BuildAsync(user.Id, allOverdue: true)).Tasks.Select(t => t.Title));
     }
 
     [LocalDatabaseFact]
@@ -115,10 +161,10 @@ public class AgentContextTests(AiApiFactory factory) : IClassFixture<AiApiFactor
         Assert.DoesNotContain("nowe polecenie ją poprawia", prompt);
     }
 
-    private async Task<AgentContext> BuildAsync(Guid userId)
+    private async Task<AgentContext> BuildAsync(Guid userId, bool allOverdue = false)
     {
         using var scope = factory.Services.CreateScope();
-        return await scope.ServiceProvider.GetRequiredService<AgentContextBuilder>().BuildAsync(userId, CancellationToken.None);
+        return await scope.ServiceProvider.GetRequiredService<AgentContextBuilder>().BuildAsync(userId, CancellationToken.None, allOverdue);
     }
 
     private static string Prompt(AgentContext context)
@@ -159,6 +205,32 @@ public class AgentContextTests(AiApiFactory factory) : IClassFixture<AiApiFactor
         Status = TaskStatus.NotStarted,
         DueDate = dueDate,
         CreatedAt = DateTimeOffset.UtcNow
+    };
+
+    private static TaskActivityEvent Event(Guid userId, Guid taskId, Guid projectId, TaskActivityEventType type, DateTimeOffset at) => new()
+    {
+        Id = Guid.NewGuid(),
+        UserId = userId,
+        TaskId = taskId,
+        ProjectId = projectId,
+        EventType = type,
+        Source = TaskActivitySource.User,
+        ActorType = TaskActivityActorType.User,
+        ActorId = userId,
+        OccurredAt = at,
+        CreatedAt = at
+    };
+
+    private static TaskTimeEntry TimeEntry(Guid userId, Guid projectId, DateOnly day, int minutes) => new()
+    {
+        Id = Guid.NewGuid(),
+        UserId = userId,
+        ProjectId = projectId,
+        TaskContent = "Wpis czasu",
+        WorkDate = day,
+        DurationMinutes = minutes,
+        CreatedAt = DateTimeOffset.UtcNow,
+        UpdatedAt = DateTimeOffset.UtcNow
     };
 
     private static CalendarBlock Block(Guid userId, Guid? taskId, string title, DateTimeOffset start, int minutes) => new()

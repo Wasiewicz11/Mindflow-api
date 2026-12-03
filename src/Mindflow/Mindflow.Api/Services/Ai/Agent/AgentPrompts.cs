@@ -179,11 +179,25 @@ public sealed class AgentPrompts(AgentContext context, AgentHistory? history) : 
 
     private string Data()
     {
-        var lines = new StringBuilder("Projekty (ref, nazwa, obecny status, statusy do wyboru):");
+        var lines = new StringBuilder("Projekty (ref, nazwa, obecny status, statusy do wyboru, otwarte zadania, zaległe, ukończone w 14 dni, minuty pracy w 14 dni, dni od ostatniego wpisu w dzienniku):");
         foreach (var project in context.Projects)
-            Line(lines, new { @ref = project.Ref, name = project.Name, space = project.SpaceName, status = project.StatusName, statuses = project.Statuses.Count == 0 ? null : project.Statuses.Select(s => s.Name) });
+        {
+            Line(lines, new
+            {
+                @ref = project.Ref,
+                name = project.Name,
+                space = project.SpaceName,
+                status = project.StatusName,
+                statuses = project.Statuses.Count == 0 ? null : project.Statuses.Select(s => s.Name),
+                open = project.Open,
+                overdue = project.Overdue,
+                done14 = project.Done14,
+                minutes14 = project.Minutes14,
+                lastNoteDays = project.LastNoteDays
+            });
+        }
 
-        lines.Append("\nOtwarte zadania (ref, tytuł, projekt, status, priorytet, termin, godzina, estymata w godzinach):");
+        lines.Append("\nOtwarte zadania (ref, tytuł, projekt, status, priorytet, termin, godzina, estymata w godzinach, ile razy przesunięto termin na później, wiek w dniach, dni bez zmian, dni po terminie):");
         foreach (var task in context.Tasks)
         {
             Line(lines, new
@@ -195,7 +209,11 @@ public sealed class AgentPrompts(AgentContext context, AgentHistory? history) : 
                 priority = task.Priority.ToString(),
                 dueDate = task.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 dueTime = task.DueTime?.ToString("HH:mm", CultureInfo.InvariantCulture),
-                estimatedHours = task.EstimatedHours
+                estimatedHours = task.EstimatedHours,
+                postponed = task.Postponed == 0 ? (int?)null : task.Postponed,
+                ageDays = task.AgeDays,
+                idleDays = task.IdleDays,
+                overdueDays = task.OverdueDays
             });
         }
 
