@@ -53,4 +53,26 @@ public class ReminderTextTests
         Assert.StartsWith("Odłożone przypomnienie", text.Body);
         Assert.True(text.Title.Length <= 82);
     }
+
+    [Fact]
+    public void Custom_reminder_names_its_time_and_the_due_moment()
+    {
+        var text = ReminderText.BuildCustom("Telefon", At("2030-01-10 09:00"), new DateOnly(2030, 1, 11), At("2030-01-11 17:00"), Warsaw, At("2030-01-10 09:00"));
+
+        Assert.Equal("⏰ Telefon", text.Title);
+        Assert.Equal("Przypomnienie · 09:00 · termin jutro 17:00", text.Body);
+        Assert.Equal("jutro 17:00", text.LocalDue);
+    }
+
+    [Fact]
+    public void Custom_reminder_without_due_time_shows_the_day_or_nothing()
+    {
+        var dated = ReminderText.BuildCustom("Telefon", At("2030-01-10 09:00"), new DateOnly(2030, 1, 14), null, Warsaw, At("2030-01-10 09:00"));
+        var undated = ReminderText.BuildCustom("Telefon", At("2030-01-10 09:00"), null, null, Warsaw, At("2030-01-10 09:02"));
+
+        Assert.Equal("Przypomnienie · 09:00 · termin 14.01", dated.Body);
+        Assert.Equal("dziś 09:00", dated.LocalDue);
+        Assert.Equal("Przypomnienie · 09:00", undated.Body);
+        Assert.Equal("dziś 09:00", undated.LocalDue);
+    }
 }

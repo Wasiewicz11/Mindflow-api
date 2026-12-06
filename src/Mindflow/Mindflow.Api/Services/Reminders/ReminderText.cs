@@ -14,15 +14,36 @@ public static class ReminderText
         return ($"⏰ {Truncate(taskTitle, 80)}", $"{lead} · termin {localDue}", localDue);
     }
 
+    /// <summary>Text of a custom reminder: the reminder's local time and, when the task has one, its due date.</summary>
+    public static (string Title, string Body, string LocalDue) BuildCustom(
+        string taskTitle, DateTimeOffset remindAt, DateOnly? dueDate, DateTimeOffset? dueAt, TimeZoneInfo timeZone, DateTimeOffset now)
+    {
+        var localRemind = TimeZoneInfo.ConvertTime(remindAt, timeZone).ToString("HH:mm", CultureInfo.InvariantCulture);
+        var body = $"Przypomnienie · {localRemind}";
+        if (dueAt is DateTimeOffset due)
+        {
+            var localDue = FormatLocalDue(due, now, timeZone);
+            return ($"⏰ {Truncate(taskTitle, 80)}", $"{body} · termin {localDue}", localDue);
+        }
+
+        if (dueDate is DateOnly date)
+            body = $"{body} · termin {FormatDay(date, now, timeZone)}";
+        return ($"⏰ {Truncate(taskTitle, 80)}", body, FormatLocalDue(remindAt, now, timeZone));
+    }
+
     private static string FormatLocalDue(DateTimeOffset dueAt, DateTimeOffset now, TimeZoneInfo timeZone)
     {
         var localDue = TimeZoneInfo.ConvertTime(dueAt, timeZone);
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, timeZone).DateTime);
-        var dueDay = DateOnly.FromDateTime(localDue.DateTime);
         var time = localDue.ToString("HH:mm", CultureInfo.InvariantCulture);
-        if (dueDay == today) return $"dziś {time}";
-        if (dueDay == today.AddDays(1)) return $"jutro {time}";
-        return $"{localDue.ToString("dd.MM", CultureInfo.InvariantCulture)} {time}";
+        return $"{FormatDay(DateOnly.FromDateTime(localDue.DateTime), now, timeZone)} {time}";
+    }
+
+    private static string FormatDay(DateOnly day, DateTimeOffset now, TimeZoneInfo timeZone)
+    {
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, timeZone).DateTime);
+        if (day == today) return "dziś";
+        if (day == today.AddDays(1)) return "jutro";
+        return day.ToString("dd.MM", CultureInfo.InvariantCulture);
     }
 
     private static string FormatLead(int minutes)

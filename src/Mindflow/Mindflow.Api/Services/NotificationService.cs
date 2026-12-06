@@ -17,6 +17,7 @@ public class NotificationService(
     MindflowDbContext db,
     IWebPushSender webPushSender,
     ITaskReminderService taskReminderService,
+    ICustomReminderJob customReminderJob,
     ITelegramNotifier telegramNotifier,
     ITelegramAiPlan telegramAiPlan,
     IDayPlanWriter dayPlanWriter,
@@ -323,8 +324,9 @@ public class NotificationService(
         }
 
         taskRemindersSent += await taskReminderService.SendDueAsync(now, ct);
+        var customRemindersSent = await customReminderJob.SendDueAsync(now, ct);
         var blockRemindersSent = await SendDueBlockRemindersAsync(now, pushUserIds.ToArray(), settingsByUser, ct);
-        return new NotificationJobResponse(briefsSent, blockRemindersSent, taskRemindersSent, eveningSummariesSent);
+        return new NotificationJobResponse(briefsSent, blockRemindersSent, taskRemindersSent, eveningSummariesSent, customRemindersSent);
     }
 
     private async Task<int> SendDueRecurringTaskRemindersAsync(

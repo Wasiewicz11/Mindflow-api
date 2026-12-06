@@ -70,7 +70,8 @@ public record NotificationJobResponse(
     int BriefsSent,
     int BlockRemindersSent,
     int TaskRemindersSent,
-    int EveningSummariesSent);
+    int EveningSummariesSent,
+    int CustomRemindersSent);
 
 public record ReminderActionRequest(
     [Required, StringLength(512)] string Token,
