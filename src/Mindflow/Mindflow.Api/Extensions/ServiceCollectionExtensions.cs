@@ -215,6 +215,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IReminderChannel, PushReminderChannel>();
         services.AddScoped<IEmailSender, SmtpEmailSender>();
         services.AddScoped<IEmailSettingsResolver, EmailSettingsResolver>();
+        services.AddScoped<IEmailSettingsService, EmailSettingsService>();
         services.AddScoped<IReminderChannel, EmailReminderChannel>();
         services.AddScoped<IReminderDispatcher, ReminderDispatcher>();
         services.AddScoped<ITaskReminderService, TaskReminderService>();

@@ -20,6 +20,7 @@ public class NotificationService(
     ITelegramNotifier telegramNotifier,
     ITelegramAiPlan telegramAiPlan,
     IDayPlanWriter dayPlanWriter,
+    IEmailSettingsResolver emailSettingsResolver,
     IConfiguration configuration,
     ILogger<NotificationService> logger) : INotificationService
 {
@@ -33,7 +34,7 @@ public class NotificationService(
         var settings = await GetOrCreateSettingsAsync(userId, ct);
         var subscriptionCount = await db.PushNotificationSubscriptions
             .CountAsync(s => s.UserId == userId, ct);
-        return ToResponse(settings, subscriptionCount);
+        return ToResponse(settings, subscriptionCount, await emailSettingsResolver.IsConfiguredAsync(userId, ct));
     }
 
     public async Task<NotificationSettingsResponse> UpdateSettingsAsync(
@@ -67,7 +68,7 @@ public class NotificationService(
 
         var subscriptionCount = await db.PushNotificationSubscriptions
             .CountAsync(s => s.UserId == userId, ct);
-        return ToResponse(settings, subscriptionCount);
+        return ToResponse(settings, subscriptionCount, await emailSettingsResolver.IsConfiguredAsync(userId, ct));
     }
 
     public async Task<IReadOnlyList<PushNotificationSubscriptionResponse>> GetSubscriptionsAsync(
@@ -852,7 +853,7 @@ public class NotificationService(
         return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localDateTime, timeZone));
     }
 
-    private NotificationSettingsResponse ToResponse(NotificationSettings settings, int subscriptionCount) => new(
+    private static NotificationSettingsResponse ToResponse(NotificationSettings settings, int subscriptionCount, bool emailConfigured) => new(
         settings.Enabled,
         settings.MorningBriefEnabled,
         settings.MorningBriefTime.ToString("HH:mm", CultureInfo.InvariantCulture),
@@ -864,7 +865,7 @@ public class NotificationService(
         settings.BlockReminderMinutes,
         subscriptionCount,
         settings.EmailRemindersEnabled,
-        EmailOptions.IsConfigured(configuration),
+        emailConfigured,
         settings.TelegramRemindersEnabled);
 
     private static string BuildBriefBody(

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Mindflow.Api.Models.Dtos;
 using Mindflow.Api.Services;
+using Mindflow.Api.Services.Email;
 
 namespace Mindflow.Api.Controllers;
 
@@ -10,7 +11,8 @@ namespace Mindflow.Api.Controllers;
 [Authorize]
 public class NotificationsController(
     ICurrentUserService currentUserService,
-    INotificationService notificationService) : ControllerBase
+    INotificationService notificationService,
+    IEmailSettingsService emailSettingsService) : ControllerBase
 {
     [HttpGet("settings")]
     public async Task<ActionResult<NotificationSettingsResponse>> GetSettings(CancellationToken ct)
@@ -26,6 +28,36 @@ public class NotificationsController(
     {
         var userId = await currentUserService.GetCurrentUserIdAsync();
         return Ok(await notificationService.UpdateSettingsAsync(userId, request, ct));
+    }
+
+    [HttpGet("email")]
+    public async Task<ActionResult<EmailSettingsResponse>> GetEmailSettings(CancellationToken ct)
+    {
+        var userId = await currentUserService.GetCurrentUserIdAsync();
+        return Ok(await emailSettingsService.GetAsync(userId, ct));
+    }
+
+    [HttpPut("email")]
+    public async Task<ActionResult<EmailSettingsResponse>> UpdateEmailSettings(UpdateEmailSettingsRequest request, CancellationToken ct)
+    {
+        var userId = await currentUserService.GetCurrentUserIdAsync();
+        return Ok(await emailSettingsService.SaveAsync(userId, request, ct));
+    }
+
+    [HttpDelete("email")]
+    public async Task<IActionResult> DeleteEmailSettings(CancellationToken ct)
+    {
+        var userId = await currentUserService.GetCurrentUserIdAsync();
+        await emailSettingsService.DeleteAsync(userId, ct);
+        return NoContent();
+    }
+
+    [HttpPost("email/test")]
+    public async Task<IActionResult> SendTestEmail(CancellationToken ct)
+    {
+        var userId = await currentUserService.GetCurrentUserIdAsync();
+        await emailSettingsService.SendTestAsync(userId, ct);
+        return NoContent();
     }
 
     [HttpPost("subscriptions")]
