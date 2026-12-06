@@ -75,4 +75,14 @@ public class ReminderTextTests
         Assert.Equal("Przypomnienie · 09:00", undated.Body);
         Assert.Equal("dziś 09:00", undated.LocalDue);
     }
+
+    [Fact]
+    public void Snoozed_reminder_without_due_time_has_no_due_part()
+    {
+        var due = new DueReminder(At("2030-01-10 09:10"), At("2030-01-10 09:10"), 0, true, "k", HasDueTime: false);
+        var text = ReminderText.Build("Telefon", due, Warsaw, At("2030-01-10 09:10"));
+
+        Assert.Equal("Odłożone przypomnienie", text.Body);
+        Assert.Equal("dziś 09:10", text.LocalDue);
+    }
 }

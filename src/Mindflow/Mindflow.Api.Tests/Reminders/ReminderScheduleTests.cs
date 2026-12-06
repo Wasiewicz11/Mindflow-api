@@ -83,4 +83,20 @@ public class ReminderScheduleTests
         Assert.Null(LocalTime.ToUtc(new DateOnly(2030, 3, 31), new TimeOnly(2, 30), Warsaw));
         Assert.NotNull(LocalTime.ToUtc(new DateOnly(2030, 10, 27), new TimeOnly(2, 30), Warsaw));
     }
+
+    [Fact]
+    public void Snooze_fires_without_a_due_time_and_with_the_task_reminder_off()
+    {
+        var undated = new TaskItem { Id = Guid.NewGuid(), Content = "Bez terminu", ReminderSnoozedUntil = WarsawTime("2030-01-10 09:10") };
+        var disabled = Task();
+        disabled.ReminderDisabled = true;
+        disabled.ReminderSnoozedUntil = WarsawTime("2030-01-10 09:10");
+
+        var due = ReminderSchedule.FindDue(undated, Defaults, Warsaw, WarsawTime("2030-01-10 09:11"));
+        Assert.True(due!.IsSnoozed);
+        Assert.False(due.HasDueTime);
+        Assert.Equal(WarsawTime("2030-01-10 09:10"), due.DueAt);
+        Assert.True(ReminderSchedule.FindDue(disabled, Defaults, Warsaw, WarsawTime("2030-01-10 09:11"))!.HasDueTime);
+        Assert.Null(ReminderSchedule.FindDue(undated, new NotificationSettings { Enabled = false }, Warsaw, WarsawTime("2030-01-10 09:11")));
+    }
 }

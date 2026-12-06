@@ -11,7 +11,7 @@ public static class ReminderText
         var lead = due.IsSnoozed
             ? "Odłożone przypomnienie"
             : due.MinutesBefore == 0 ? "Teraz" : $"Za {FormatLead(due.MinutesBefore)}";
-        return ($"⏰ {Truncate(taskTitle, 80)}", $"{lead} · termin {localDue}", localDue);
+        return ($"⏰ {Truncate(taskTitle, 80)}", due.HasDueTime ? $"{lead} · termin {localDue}" : lead, localDue);
     }
 
     /// <summary>Text of a custom reminder: the reminder's local time and, when the task has one, its due date.</summary>
