@@ -28,6 +28,8 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
     public DbSet<PushNotificationSubscription> PushNotificationSubscriptions { get; set; }
     public DbSet<PushNotificationDelivery> PushNotificationDeliveries { get; set; }
     public DbSet<NotificationInboxItem> NotificationInboxItems { get; set; }
+    public DbSet<TaskReminder> TaskReminders { get; set; }
+    public DbSet<EmailSettings> EmailSettings { get; set; }
     public DbSet<GoogleCalendarConnection> GoogleCalendarConnections { get; set; }
     public DbSet<TelegramConnection> TelegramConnections { get; set; }
     public DbSet<TelegramTaskDraft> TelegramTaskDrafts { get; set; }
@@ -391,6 +393,31 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(item => new { item.UserId, item.CreatedAt });
             entity.HasIndex(item => new { item.UserId, item.ReadAt });
+        });
+
+        modelBuilder.Entity<TaskReminder>(entity =>
+        {
+            entity.ToTable("task_reminders");
+            entity.HasOne<TaskItem>()
+                .WithMany()
+                .HasForeignKey(r => r.TaskId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(r => r.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(r => r.TaskId);
+            entity.HasIndex(r => r.RemindAt).HasFilter("sent_at IS NULL");
+        });
+
+        modelBuilder.Entity<EmailSettings>(entity =>
+        {
+            entity.ToTable("email_settings");
+            entity.HasKey(s => s.UserId);
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(s => s.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<IntegrationToken>(entity =>
