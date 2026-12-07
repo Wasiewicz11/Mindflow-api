@@ -1,5 +1,6 @@
 using Mindflow.Api.Models;
 using Mindflow.Api.Models.Dtos;
+using Mindflow.Api.Services.Reminders;
 
 namespace Mindflow.Api.Services;
 
@@ -95,7 +96,9 @@ internal static class TaskResponseMapper
             recurrence.NotificationsEnabled,
             recurrence.ReminderMinutesBefore,
             recurrence.NotificationWindowStart,
-            recurrence.NotificationWindowEnd);
+            recurrence.NotificationWindowEnd,
+            recurrence.ReminderTime,
+            ReminderChannelNames.ToNames(recurrence.ReminderChannels));
 
     private static TaskSubtaskResponse ToSubtaskResponse(
         TaskSubtask subtask,

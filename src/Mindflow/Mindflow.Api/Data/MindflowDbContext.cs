@@ -244,6 +244,8 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
             entity.Property(recurrence => recurrence.DueTime).HasColumnType("time without time zone");
             entity.Property(recurrence => recurrence.NotificationWindowStart).HasColumnType("time without time zone");
             entity.Property(recurrence => recurrence.NotificationWindowEnd).HasColumnType("time without time zone");
+            entity.Property(recurrence => recurrence.ReminderTime).HasColumnType("time without time zone");
+            entity.Property(recurrence => recurrence.ReminderChannels).HasDefaultValue(Models.Enums.ReminderChannels.All);
             entity.Property(recurrence => recurrence.DaysOfWeek)
                 .HasColumnType("integer[]")
                 .HasDefaultValueSql("'{}'::integer[]")

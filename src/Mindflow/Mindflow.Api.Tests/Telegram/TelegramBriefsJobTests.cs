@@ -188,7 +188,7 @@ public class TelegramBriefsJobTests(TelegramApiFactory factory) : IClassFixture<
     }
 
     [LocalDatabaseFact]
-    public async Task Block_and_recurring_reminders_make_no_telegram_call()
+    public async Task Block_reminders_and_push_only_series_make_no_telegram_call()
     {
         var push = new FakePush();
         var (userId, chatId) = await TelegramUserAsync(s => s.BlockRemindersEnabled = true, push: true);
@@ -217,6 +217,7 @@ public class TelegramBriefsJobTests(TelegramApiFactory factory) : IClassFixture<
                     IsEnabled = true,
                     NotificationsEnabled = true,
                     ReminderMinutesBefore = 10,
+                    ReminderChannels = ReminderChannels.Push,
                     StartDate = LocalDate(Now),
                     CreatedAt = DateTimeOffset.UtcNow,
                     UpdatedAt = DateTimeOffset.UtcNow

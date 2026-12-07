@@ -222,6 +222,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IReminderActionService, ReminderActionService>();
         services.AddScoped<ICustomReminderService, CustomReminderService>();
         services.AddScoped<ICustomReminderJob, CustomReminderJob>();
+        services.AddScoped<IRecurringReminderJob, RecurringReminderJob>();
         services.AddScoped<ITasksNotifier, TasksNotifier>();
         services.AddScoped<TokenService>();
         if (!string.Equals(Environment.GetEnvironmentVariable("EF_DESIGN_TIME"), "true", StringComparison.Ordinal))

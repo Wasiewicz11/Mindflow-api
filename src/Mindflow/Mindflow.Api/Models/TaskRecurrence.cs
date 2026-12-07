@@ -22,6 +22,8 @@ public class TaskRecurrence
     public TimeOnly? DueTime { get; set; }
     public bool NotificationsEnabled { get; set; }
     public int ReminderMinutesBefore { get; set; } = 10;
+    public TimeOnly? ReminderTime { get; set; }
+    public ReminderChannels ReminderChannels { get; set; } = ReminderChannels.All;
     public TimeOnly? NotificationWindowStart { get; set; }
     public TimeOnly? NotificationWindowEnd { get; set; }
     public DateTimeOffset CreatedAt { get; set; }

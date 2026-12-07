@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Mindflow.Api.Data;
 using Mindflow.Api.Models;
 using Mindflow.Api.Models.Dtos;
+using Mindflow.Api.Services.Reminders;
 using Mindflow.Api.Models.Enums;
 using Mindflow.Api.Repositories;
 using TaskStatus = Mindflow.Api.Models.Enums.TaskStatus;
@@ -60,6 +61,8 @@ public class TaskRecurrenceService(
         recurrence.ReminderMinutesBefore = request.ReminderMinutesBefore;
         recurrence.NotificationWindowStart = request.NotificationWindowStart;
         recurrence.NotificationWindowEnd = request.NotificationWindowEnd;
+        recurrence.ReminderTime = request.ReminderTime;
+        recurrence.ReminderChannels = ParseReminderChannels(request.ReminderChannels);
         recurrence.UpdatedAt = now;
 
         if (task.Recurrence is null)
@@ -336,6 +339,14 @@ public class TaskRecurrenceService(
         if (frequency != TaskRecurrenceFrequency.Weekly) return new List<int>();
         var normalized = values?.Where(day => day is >= 0 and <= 6).Distinct().Order().ToList() ?? new List<int>();
         return normalized.Count > 0 ? normalized : new List<int> { (int)startDate.DayOfWeek };
+    }
+
+    private static ReminderChannels ParseReminderChannels(IReadOnlyCollection<string>? names)
+    {
+        if (names is null) return ReminderChannels.All;
+        return ReminderChannelNames.TryParse(names, out var channels)
+            ? channels
+            : throw new ArgumentException("ReminderChannels must list at least one of: app, push, email, telegram.");
     }
 
     private static void Validate(UpdateTaskRecurrenceRequest request)

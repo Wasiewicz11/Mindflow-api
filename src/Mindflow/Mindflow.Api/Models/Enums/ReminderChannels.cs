@@ -7,5 +7,6 @@ public enum ReminderChannels
     App = 1,
     Push = 2,
     Email = 4,
-    Telegram = 8
+    Telegram = 8,
+    All = App | Push | Email | Telegram
 }

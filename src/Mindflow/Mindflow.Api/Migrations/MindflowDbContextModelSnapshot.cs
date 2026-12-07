@@ -2022,9 +2022,19 @@ namespace Mindflow.Api.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("notifications_enabled");
 
+                    b.Property<int>("ReminderChannels")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(15)
+                        .HasColumnName("reminder_channels");
+
                     b.Property<int>("ReminderMinutesBefore")
                         .HasColumnType("integer")
                         .HasColumnName("reminder_minutes_before");
+
+                    b.Property<TimeOnly?>("ReminderTime")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("reminder_time");
 
                     b.Property<DateOnly>("StartDate")
                         .HasColumnType("date")
