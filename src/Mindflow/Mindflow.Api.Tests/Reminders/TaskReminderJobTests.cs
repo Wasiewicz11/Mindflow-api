@@ -101,6 +101,31 @@ public class TaskReminderJobTests(MindflowApiFactory factory) : IClassFixture<Mi
     }
 
     [LocalDatabaseFact]
+    public async Task Sends_snoozed_reminder_of_a_task_without_due_time()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var user = await factory.CreateUserAsync();
+        await factory.WithDbAsync(async db =>
+        {
+            db.Tasks.Add(new TaskItem
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                Content = "Bez terminu",
+                ReminderDisabled = true,
+                ReminderSnoozedUntil = now.AddMinutes(-1),
+                CreatedAt = now
+            });
+            await db.SaveChangesAsync();
+        });
+
+        await RunAsync(now);
+
+        var item = Assert.Single(await InboxAsync(user.Id));
+        Assert.Equal("Odłożone przypomnienie", item.Body);
+    }
+
+    [LocalDatabaseFact]
     public async Task Title_ending_in_an_emoji_still_reaches_the_inbox()
     {
         var now = DateTimeOffset.UtcNow;

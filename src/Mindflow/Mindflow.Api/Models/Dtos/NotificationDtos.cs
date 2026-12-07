@@ -70,7 +70,8 @@ public record NotificationJobResponse(
     int BriefsSent,
     int BlockRemindersSent,
     int TaskRemindersSent,
-    int EveningSummariesSent);
+    int EveningSummariesSent,
+    int CustomRemindersSent);
 
 public record ReminderActionRequest(
     [Required, StringLength(512)] string Token,
@@ -81,3 +82,24 @@ public record ReminderActionResponse(string Action, Guid TaskId, string TaskTitl
 public record TelegramStatusResponse(bool Configured, bool Connected, string? Username);
 
 public record TelegramLinkResponse(string Url);
+
+public record EmailSettingsResponse(
+    bool OwnServer,
+    string? Host,
+    int? Port,
+    bool? UseSsl,
+    string? Username,
+    bool HasPassword,
+    string? From,
+    string? Recipient,
+    string? EffectiveRecipient,
+    bool ServerFallback);
+
+public record UpdateEmailSettingsRequest(
+    [Required, StringLength(255)] string Host,
+    [Range(1, 65535)] int Port,
+    bool UseSsl,
+    [StringLength(255)] string? Username,
+    [StringLength(1024)] string? Password,
+    [Required, StringLength(320)] string From,
+    [StringLength(320)] string? Recipient);

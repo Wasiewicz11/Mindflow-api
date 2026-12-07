@@ -458,6 +458,56 @@ namespace Mindflow.Api.Migrations
                     b.ToTable("calendar_blocks", (string)null);
                 });
 
+            modelBuilder.Entity("Mindflow.Api.Models.EmailSettings", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("FromAddress")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("from_address");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("host");
+
+                    b.Property<string>("PasswordEncrypted")
+                        .HasColumnType("text")
+                        .HasColumnName("password_encrypted");
+
+                    b.Property<int>("Port")
+                        .HasColumnType("integer")
+                        .HasColumnName("port");
+
+                    b.Property<string>("Recipient")
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("recipient");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<bool>("UseSsl")
+                        .HasColumnType("boolean")
+                        .HasColumnName("use_ssl");
+
+                    b.Property<string>("Username")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("username");
+
+                    b.HasKey("UserId")
+                        .HasName("pk_email_settings");
+
+                    b.ToTable("email_settings", (string)null);
+                });
+
             modelBuilder.Entity("Mindflow.Api.Models.GoalDay", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1993,6 +2043,53 @@ namespace Mindflow.Api.Migrations
                     b.ToTable("task_recurrences", (string)null);
                 });
 
+            modelBuilder.Entity("Mindflow.Api.Models.TaskReminder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Channels")
+                        .HasColumnType("integer")
+                        .HasColumnName("channels");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("RemindAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("remind_at");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_reminders");
+
+                    b.HasIndex("RemindAt")
+                        .HasDatabaseName("ix_task_reminders_remind_at")
+                        .HasFilter("sent_at IS NULL");
+
+                    b.HasIndex("TaskId")
+                        .HasDatabaseName("ix_task_reminders_task_id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_task_reminders_user_id");
+
+                    b.ToTable("task_reminders", (string)null);
+                });
+
             modelBuilder.Entity("Mindflow.Api.Models.TaskStatusOption", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2517,6 +2614,16 @@ namespace Mindflow.Api.Migrations
                     b.Navigation("BrainMap");
                 });
 
+            modelBuilder.Entity("Mindflow.Api.Models.EmailSettings", b =>
+                {
+                    b.HasOne("Mindflow.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_email_settings_users_user_id");
+                });
+
             modelBuilder.Entity("Mindflow.Api.Models.GoalDay", b =>
                 {
                     b.HasOne("Mindflow.Api.Models.User", "User")
@@ -2819,6 +2926,23 @@ namespace Mindflow.Api.Migrations
                         .HasConstraintName("fk_task_recurrences_tasks_task_id");
 
                     b.Navigation("Task");
+                });
+
+            modelBuilder.Entity("Mindflow.Api.Models.TaskReminder", b =>
+                {
+                    b.HasOne("Mindflow.Api.Models.TaskItem", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_reminders_tasks_task_id");
+
+                    b.HasOne("Mindflow.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_reminders_users_user_id");
                 });
 
             modelBuilder.Entity("Mindflow.Api.Models.TaskStatusOption", b =>

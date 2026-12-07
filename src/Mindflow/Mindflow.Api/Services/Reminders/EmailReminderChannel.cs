@@ -7,16 +7,18 @@ using Mindflow.Api.Services.Email;
 
 namespace Mindflow.Api.Services.Reminders;
 
-public class EmailReminderChannel(MindflowDbContext db, IEmailSender sender, IConfiguration configuration) : IReminderChannel
+public class EmailReminderChannel(
+    MindflowDbContext db,
+    IEmailSender sender,
+    IEmailSettingsResolver resolver,
+    IConfiguration configuration) : IReminderChannel
 {
-    private bool smtpUnavailable;
+    private readonly HashSet<EmailOptions> unavailableServers = [];
 
     public string Name => "email";
 
     public async Task<bool> SendAsync(ReminderMessage message, CancellationToken ct)
     {
-        if (smtpUnavailable || !EmailOptions.IsConfigured(configuration)) return false;
-
         var frontendUrl = ReminderLinks.FrontendUrl(configuration);
         if (!Uri.TryCreate(frontendUrl, UriKind.Absolute, out var frontend) || (frontend.Scheme != Uri.UriSchemeHttp && frontend.Scheme != Uri.UriSchemeHttps))
             return false;
@@ -27,19 +29,19 @@ public class EmailReminderChannel(MindflowDbContext db, IEmailSender sender, ICo
             .SingleOrDefaultAsync(ct) ?? true;
         if (!enabled) return false;
 
-        var email = await db.Users.AsNoTracking()
-            .Where(user => user.Id == message.UserId)
-            .Select(user => user.Email)
-            .SingleOrDefaultAsync(ct);
-        if (string.IsNullOrWhiteSpace(email)) return false;
+        var target = await resolver.ResolveAsync(message.UserId, ct);
+        if (target is null || unavailableServers.Contains(target.Smtp)) return false;
 
         try
         {
-            await sender.SendAsync(ReminderEmail.Build(message, ReminderLinks.ActionPageUrl(configuration, message.ActionToken), email, $"{frontendUrl}/ustawienia"), ct);
+            await sender.SendAsync(
+                target.Smtp,
+                ReminderEmail.Build(message, ReminderLinks.ActionPageUrl(configuration, message.ActionToken), target.Recipient, $"{frontendUrl}/ustawienia"),
+                ct);
         }
         catch (Exception exception) when (exception is TimeoutException or SmtpCommandException or SmtpProtocolException or ServiceNotConnectedException or SocketException or IOException)
         {
-            smtpUnavailable = true;
+            unavailableServers.Add(target.Smtp);
             throw;
         }
 

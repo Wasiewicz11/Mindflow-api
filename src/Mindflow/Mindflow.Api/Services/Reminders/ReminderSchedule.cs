@@ -3,7 +3,8 @@ using TaskStatus = Mindflow.Api.Models.Enums.TaskStatus;
 
 namespace Mindflow.Api.Services.Reminders;
 
-public record DueReminder(DateTimeOffset DueAt, DateTimeOffset RemindAt, int MinutesBefore, bool IsSnoozed, string DeliveryKey);
+/// <summary>A reminder to send now; without a due time <see cref="DueAt"/> is the snoozed moment.</summary>
+public record DueReminder(DateTimeOffset DueAt, DateTimeOffset RemindAt, int MinutesBefore, bool IsSnoozed, string DeliveryKey, bool HasDueTime = true);
 
 public static class ReminderSchedule
 {
@@ -18,20 +19,23 @@ public static class ReminderSchedule
 
     public static DueReminder? FindDue(TaskItem task, NotificationSettings settings, TimeZoneInfo timeZone, DateTimeOffset now)
     {
-        if (!settings.Enabled || task.ReminderDisabled) return null;
+        if (!settings.Enabled) return null;
         if (task.IsCompleted || task.Status == TaskStatus.Completed) return null;
-        if (task.DueDate is not DateOnly date || task.DueTime is not TimeOnly time) return null;
-
-        var dueAt = LocalTime.ToUtc(date, time, timeZone);
-        if (dueAt is null) return null;
+        var dueAt = task.DueDate is DateOnly dueDate && task.DueTime is TimeOnly dueTime
+            ? LocalTime.ToUtc(dueDate, dueTime, timeZone)
+            : null;
 
         if (task.ReminderSnoozedUntil is DateTimeOffset snoozedUntil)
         {
             return IsInWindow(snoozedUntil, now)
-                ? new DueReminder(dueAt.Value, snoozedUntil, task.ReminderMinutesBefore ?? 0, true,
-                    $"task:{task.Id:N}:snooze:{snoozedUntil.UtcTicks}")
+                ? new DueReminder(dueAt ?? snoozedUntil, snoozedUntil, task.ReminderMinutesBefore ?? 0, true,
+                    $"task:{task.Id:N}:snooze:{snoozedUntil.UtcTicks}", dueAt is not null)
                 : null;
         }
+
+        if (task.ReminderDisabled || dueAt is null) return null;
+        var date = task.DueDate!.Value;
+        var time = task.DueTime!.Value;
 
         var minutes = ResolveMinutesBefore(task, settings);
         if (minutes is null) return null;

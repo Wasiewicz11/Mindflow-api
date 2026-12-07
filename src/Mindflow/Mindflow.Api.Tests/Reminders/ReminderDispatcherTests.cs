@@ -45,4 +45,30 @@ public class ReminderDispatcherTests
 
         Assert.Equal(["app"], delivered);
     }
+
+    [Fact]
+    public async Task Channel_filter_sends_only_to_the_selected_channels()
+    {
+        var app = new FakeChannel("app", () => true);
+        var push = new FakeChannel("push", () => true);
+        var email = new FakeChannel("email", () => true);
+        var telegram = new FakeChannel("telegram", () => true);
+        var dispatcher = new ReminderDispatcher([app, push, email, telegram], NullLogger<ReminderDispatcher>.Instance);
+
+        var delivered = await dispatcher.DispatchAsync(Message, ["telegram", "push"], CancellationToken.None);
+
+        Assert.Equal(["push", "telegram"], delivered);
+        Assert.Equal((0, 1, 0, 1), (app.Calls, push.Calls, email.Calls, telegram.Calls));
+    }
+
+    [Fact]
+    public async Task Without_a_filter_every_channel_is_used()
+    {
+        var app = new FakeChannel("app", () => true);
+        var email = new FakeChannel("email", () => true);
+        var dispatcher = new ReminderDispatcher([app, email], NullLogger<ReminderDispatcher>.Instance);
+
+        Assert.Equal(["app", "email"], await dispatcher.DispatchAsync(Message, null, CancellationToken.None));
+        Assert.Equal(["app", "email"], await dispatcher.DispatchAsync(Message, CancellationToken.None));
+    }
 }

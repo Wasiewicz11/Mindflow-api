@@ -30,13 +30,14 @@ public class TaskReminderService(
             .AsNoTracking()
             .Where(task => !task.IsCompleted
                            && task.Status != TaskStatus.Completed
-                           && !task.ReminderDisabled
-                           && task.RecurringTaskId == null
-                           && task.Recurrence == null
-                           && task.DueDate.HasValue
-                           && task.DueTime.HasValue
-                           && ((task.DueDate.Value >= from && task.DueDate.Value <= to)
-                               || (task.ReminderSnoozedUntil != null && task.ReminderSnoozedUntil >= snoozeFrom)))
+                           && ((task.ReminderSnoozedUntil != null && task.ReminderSnoozedUntil >= snoozeFrom)
+                               || (!task.ReminderDisabled
+                                   && task.RecurringTaskId == null
+                                   && task.Recurrence == null
+                                   && task.DueDate.HasValue
+                                   && task.DueTime.HasValue
+                                   && task.DueDate.Value >= from
+                                   && task.DueDate.Value <= to)))
             .ToListAsync(ct);
         if (tasks.Count == 0) return 0;
 

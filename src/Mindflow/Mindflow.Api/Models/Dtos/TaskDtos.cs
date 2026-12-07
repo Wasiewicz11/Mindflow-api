@@ -180,3 +180,13 @@ public record TaskDetailResponse(
     Guid? StatusOptionId,
     string? StatusName,
     string? StatusColor);
+
+public record CreateTaskReminderRequest(
+    [Required] DateTimeOffset? RemindAt,
+    [Required] IReadOnlyList<string>? Channels);
+
+public record TaskReminderResponse(
+    Guid Id,
+    DateTimeOffset RemindAt,
+    IReadOnlyList<string> Channels,
+    DateTimeOffset? SentAt);
