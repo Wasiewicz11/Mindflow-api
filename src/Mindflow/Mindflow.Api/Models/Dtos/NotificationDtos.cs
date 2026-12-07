@@ -95,7 +95,9 @@ public record EmailSettingsResponse(
     string? From,
     string? Recipient,
     string? EffectiveRecipient,
-    bool ServerFallback);
+    bool ServerFallback,
+    bool GmailAvailable = false,
+    string? GmailAddress = null);
 
 public record UpdateEmailSettingsRequest(
     [Required, StringLength(255)] string Host,

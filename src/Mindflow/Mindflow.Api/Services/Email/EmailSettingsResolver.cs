@@ -28,7 +28,9 @@ public class EmailSettingsResolver(
     public bool ServerConfigured => EmailOptions.IsConfigured(configuration);
 
     public async Task<bool> IsConfiguredAsync(Guid userId, CancellationToken ct) =>
-        ServerConfigured || await db.EmailSettings.AnyAsync(settings => settings.UserId == userId, ct);
+        ServerConfigured
+        || await db.EmailSettings.AnyAsync(settings => settings.UserId == userId, ct)
+        || (GmailOptions.IsAvailable(configuration) && await db.GmailConnections.AnyAsync(connection => connection.UserId == userId, ct));
 
     public async Task<EmailTarget?> ResolveAsync(Guid userId, CancellationToken ct)
     {

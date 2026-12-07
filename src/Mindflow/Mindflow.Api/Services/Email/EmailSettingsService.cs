@@ -24,7 +24,8 @@ public class EmailSettingsService(
     MindflowDbContext db,
     IEmailSettingsResolver resolver,
     IEmailDelivery delivery,
-    IAiKeyProtector protector) : IEmailSettingsService
+    IAiKeyProtector protector,
+    IConfiguration configuration) : IEmailSettingsService
 {
     public async Task<EmailSettingsResponse> GetAsync(Guid userId, CancellationToken ct)
     {
@@ -96,9 +97,14 @@ public class EmailSettingsService(
             .Where(user => user.Id == userId)
             .Select(user => (string?)user.Email)
             .SingleOrDefaultAsync(ct);
+        var gmailAvailable = GmailOptions.IsAvailable(configuration);
+        var gmailAddress = await db.GmailConnections.AsNoTracking()
+            .Where(connection => connection.UserId == userId)
+            .Select(connection => connection.Email)
+            .SingleOrDefaultAsync(ct);
 
         return settings is null
-            ? new EmailSettingsResponse(false, null, null, null, null, false, null, null, accountEmail, resolver.ServerConfigured)
+            ? new EmailSettingsResponse(false, null, null, null, null, false, null, null, accountEmail, resolver.ServerConfigured, gmailAvailable, gmailAddress)
             : new EmailSettingsResponse(
                 true,
                 settings.Host,
@@ -109,7 +115,9 @@ public class EmailSettingsService(
                 settings.FromAddress,
                 settings.Recipient,
                 settings.Recipient ?? accountEmail,
-                resolver.ServerConfigured);
+                resolver.ServerConfigured,
+                gmailAvailable,
+                gmailAddress);
     }
 
     private static string? ParseAddress(string? value, string error)
