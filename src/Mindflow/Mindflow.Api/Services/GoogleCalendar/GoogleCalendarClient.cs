@@ -315,7 +315,7 @@ public class GoogleCalendarClient(
         }
     }
 
-    private static string? ExtractEmail(string? idToken)
+    internal static string? ExtractEmail(string? idToken)
     {
         if (string.IsNullOrWhiteSpace(idToken)) return null;
         var parts = idToken.Split('.');

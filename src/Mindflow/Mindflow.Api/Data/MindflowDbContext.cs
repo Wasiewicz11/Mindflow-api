@@ -30,6 +30,7 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
     public DbSet<NotificationInboxItem> NotificationInboxItems { get; set; }
     public DbSet<TaskReminder> TaskReminders { get; set; }
     public DbSet<EmailSettings> EmailSettings { get; set; }
+    public DbSet<GmailConnection> GmailConnections { get; set; }
     public DbSet<GoogleCalendarConnection> GoogleCalendarConnections { get; set; }
     public DbSet<TelegramConnection> TelegramConnections { get; set; }
     public DbSet<TelegramTaskDraft> TelegramTaskDrafts { get; set; }
@@ -419,6 +420,16 @@ public class MindflowDbContext(DbContextOptions<MindflowDbContext> options) : Db
             entity.HasOne<User>()
                 .WithMany()
                 .HasForeignKey(s => s.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<GmailConnection>(entity =>
+        {
+            entity.ToTable("gmail_connections");
+            entity.HasKey(c => c.UserId);
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(c => c.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

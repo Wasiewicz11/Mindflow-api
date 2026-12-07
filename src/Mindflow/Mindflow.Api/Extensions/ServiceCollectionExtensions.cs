@@ -217,6 +217,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IEmailDelivery, EmailDelivery>();
         services.AddScoped<IEmailSettingsResolver, EmailSettingsResolver>();
         services.AddScoped<IEmailSettingsService, EmailSettingsService>();
+        services.AddScoped<IGmailClient, GmailClient>();
+        services.AddScoped<IGmailConnectionService, GmailConnectionService>();
         services.AddScoped<IReminderChannel, EmailReminderChannel>();
         services.AddScoped<IReminderDispatcher, ReminderDispatcher>();
         services.AddScoped<ITaskReminderService, TaskReminderService>();

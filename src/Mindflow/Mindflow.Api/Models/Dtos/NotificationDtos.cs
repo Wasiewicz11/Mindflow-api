@@ -83,6 +83,8 @@ public record TelegramStatusResponse(bool Configured, bool Connected, string? Us
 
 public record TelegramLinkResponse(string Url);
 
+public record GmailConnectResponse(string Url);
+
 public record EmailSettingsResponse(
     bool OwnServer,
     string? Host,
