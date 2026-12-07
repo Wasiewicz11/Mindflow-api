@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Mindflow.Api.Services.Email;
 using Mindflow.Api.Tests.Infrastructure;
@@ -65,5 +66,44 @@ public class GmailClientTests
         Assert.Equal(HttpMethod.Post, method);
         Assert.Equal("https://oauth2.googleapis.com/revoke", uri.ToString());
         Assert.Equal("token=refresh", body);
+    }
+
+    [Fact]
+    public async Task Send_refreshes_the_access_token_and_posts_the_raw_message()
+    {
+        var http = new FakeGoogleHttp(request => request.RequestUri!.Host == "oauth2.googleapis.com"
+            ? (HttpStatusCode.OK, """{"access_token":"fresh-access","expires_in":3599,"token_type":"Bearer"}""")
+            : (HttpStatusCode.OK, """{"id":"m1","threadId":"t1"}"""));
+        var message = new EmailMessage("inbox@own.test", "Mindflow: test poczty", "<p>Cześć</p>", "Cześć").ToMime("me@gmail.test");
+
+        await new GmailClient(Configuration, http).SendAsync("refresh", message, CancellationToken.None);
+
+        Assert.Equal(2, http.Requests.Count);
+        Assert.Equal("https://oauth2.googleapis.com/token", http.Requests[0].Uri.ToString());
+        Assert.Contains("refresh_token=refresh", http.Requests[0].Body);
+        var (method, uri, body) = http.Requests[1];
+        Assert.Equal(HttpMethod.Post, method);
+        Assert.Equal("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", uri.GetLeftPart(UriPartial.Path));
+        Assert.Equal("Bearer fresh-access", http.Authorizations[1]);
+        var raw = JsonDocument.Parse(body).RootElement.GetProperty("raw").GetString()!;
+        Assert.DoesNotContain("+", raw);
+        Assert.DoesNotContain("/", raw);
+        var padded = raw.Replace('-', '+').Replace('_', '/').PadRight(raw.Length + (4 - raw.Length % 4) % 4, '=');
+        var mime = Encoding.UTF8.GetString(Convert.FromBase64String(padded));
+        Assert.Contains("From: me@gmail.test", mime);
+        Assert.Contains("To: inbox@own.test", mime);
+        Assert.Contains("Subject: Mindflow: test poczty", mime);
+    }
+
+    [Fact]
+    public async Task Send_with_a_revoked_refresh_token_reports_expired_authorization()
+    {
+        var http = new FakeGoogleHttp(_ => (HttpStatusCode.BadRequest, """{"error":"invalid_grant","error_description":"Token has been expired or revoked."}"""));
+        var message = new EmailMessage("inbox@own.test", "s", "<p>h</p>", "t").ToMime("me@gmail.test");
+
+        await Assert.ThrowsAsync<GmailAuthorizationExpiredException>(() =>
+            new GmailClient(Configuration, http).SendAsync("refresh", message, CancellationToken.None));
+
+        Assert.Single(http.Requests);
     }
 }

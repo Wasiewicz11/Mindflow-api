@@ -11,7 +11,8 @@ public class EmailReminderChannel(
     MindflowDbContext db,
     IEmailDelivery delivery,
     IEmailSettingsResolver resolver,
-    IConfiguration configuration) : IReminderChannel
+    IConfiguration configuration,
+    ILogger<EmailReminderChannel> logger) : IReminderChannel
 {
     private readonly HashSet<EmailOptions> unavailableServers = [];
 
@@ -44,6 +45,11 @@ public class EmailReminderChannel(
         {
             unavailableServers.Add(smtpTarget.Smtp);
             throw;
+        }
+        catch (GmailAuthorizationExpiredException)
+        {
+            logger.LogWarning("Gmail connection of user {UserId} expired; reminder e-mail for task {TaskId} was not sent.", message.UserId, message.TaskId);
+            return false;
         }
 
         return true;

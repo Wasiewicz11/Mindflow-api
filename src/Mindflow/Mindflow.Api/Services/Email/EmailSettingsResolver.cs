@@ -11,7 +11,12 @@ public abstract record EmailTarget(string Recipient);
 
 public sealed record SmtpEmailTarget(EmailOptions Smtp, string Recipient, bool OwnServer) : EmailTarget(Recipient);
 
-/// <summary>Picks the provider and recipient for a user's e-mails: own settings first, then the global server.</summary>
+public sealed record GmailEmailTarget(string Address, string RefreshToken, string Recipient) : EmailTarget(Recipient)
+{
+    public override string ToString() => $"GmailEmailTarget {{ Address = {Address}, Recipient = {Recipient} }}";
+}
+
+/// <summary>Picks the provider and recipient for a user's e-mails: Gmail connection first, then own SMTP, then the global server.</summary>
 public interface IEmailSettingsResolver
 {
     bool ServerConfigured { get; }
@@ -35,6 +40,8 @@ public class EmailSettingsResolver(
     public async Task<EmailTarget?> ResolveAsync(Guid userId, CancellationToken ct)
     {
         var own = await db.EmailSettings.AsNoTracking().SingleOrDefaultAsync(settings => settings.UserId == userId, ct);
+        if (await GmailTargetAsync(userId, own?.Recipient, ct) is { } gmail) return gmail;
+
         if (own is not null && ToOptions(own) is { } ownSmtp)
         {
             var recipient = own.Recipient ?? await AccountEmailAsync(userId, ct);
@@ -44,6 +51,32 @@ public class EmailSettingsResolver(
         if (EmailOptions.FromConfiguration(configuration) is not { } server) return null;
         var email = await AccountEmailAsync(userId, ct);
         return string.IsNullOrWhiteSpace(email) ? null : new SmtpEmailTarget(server, email, false);
+    }
+
+    private async Task<GmailEmailTarget?> GmailTargetAsync(Guid userId, string? recipient, CancellationToken ct)
+    {
+        if (!GmailOptions.IsAvailable(configuration)) return null;
+        var connection = await db.GmailConnections.AsNoTracking().SingleOrDefaultAsync(c => c.UserId == userId, ct);
+        if (connection is null) return null;
+        if (!protector.IsConfigured)
+        {
+            logger.LogWarning("Gmail token of user {UserId} cannot be decrypted without Ai:KeyEncryptionKey; using SMTP.", userId);
+            return null;
+        }
+
+        string refreshToken;
+        try
+        {
+            refreshToken = protector.Unprotect(userId, connection.RefreshTokenEncrypted);
+        }
+        catch (Exception exception) when (exception is CryptographicException or FormatException)
+        {
+            logger.LogWarning(exception, "Gmail token of user {UserId} cannot be decrypted; using SMTP.", userId);
+            return null;
+        }
+
+        recipient ??= await AccountEmailAsync(userId, ct);
+        return string.IsNullOrWhiteSpace(recipient) ? null : new GmailEmailTarget(connection.Email, refreshToken, recipient);
     }
 
     private Task<string?> AccountEmailAsync(Guid userId, CancellationToken ct) =>

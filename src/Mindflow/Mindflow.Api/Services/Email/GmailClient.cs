@@ -1,8 +1,14 @@
+using System.Net;
+using Google;
 using Google.Apis.Auth.OAuth2;
 using Google.Apis.Auth.OAuth2.Flows;
 using Google.Apis.Auth.OAuth2.Requests;
+using Google.Apis.Auth.OAuth2.Responses;
 using Google.Apis.Gmail.v1;
+using Google.Apis.Gmail.v1.Data;
 using Google.Apis.Http;
+using Google.Apis.Services;
+using MimeKit;
 using Mindflow.Api.Services.GoogleCalendar;
 using IGoogleHttpClientFactory = Google.Apis.Http.IHttpClientFactory;
 
@@ -12,6 +18,7 @@ public class GmailClient(IConfiguration configuration, IGoogleHttpClientFactory?
 {
     private const string FlowUser = "gmail";
     private const string RevokeUrl = "https://oauth2.googleapis.com/revoke";
+    private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(30);
 
     private string ClientId =>
         configuration["Google:ClientId"]
@@ -56,6 +63,45 @@ public class GmailClient(IConfiguration configuration, IGoogleHttpClientFactory?
         using var response = await http.PostAsync(RevokeUrl, content, ct);
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException($"Google token revoke failed with {(int)response.StatusCode}.", null, response.StatusCode);
+    }
+
+    public async Task SendAsync(string refreshToken, MimeMessage message, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(SendTimeout);
+        try
+        {
+            var flow = CreateFlow();
+            var token = await flow.RefreshTokenAsync(FlowUser, refreshToken, timeout.Token);
+            var initializer = new BaseClientService.Initializer
+            {
+                HttpClientInitializer = new UserCredential(flow, FlowUser, token),
+                ApplicationName = "Mindflow"
+            };
+            if (httpClientFactory is not null) initializer.HttpClientFactory = httpClientFactory;
+            using var service = new GmailService(initializer);
+            var raw = await EncodeAsync(message, timeout.Token);
+            await service.Users.Messages.Send(new Message { Raw = raw }, "me").ExecuteAsync(timeout.Token);
+        }
+        catch (TokenResponseException exception) when (string.Equals(exception.Error?.Error, "invalid_grant", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new GmailAuthorizationExpiredException();
+        }
+        catch (GoogleApiException exception) when (exception.HttpStatusCode == HttpStatusCode.Unauthorized)
+        {
+            throw new GmailAuthorizationExpiredException();
+        }
+        catch (OperationCanceledException exception) when (!ct.IsCancellationRequested)
+        {
+            throw new TimeoutException("Gmail send timed out.", exception);
+        }
+    }
+
+    private static async Task<string> EncodeAsync(MimeMessage message, CancellationToken ct)
+    {
+        using var stream = new MemoryStream();
+        await message.WriteToAsync(stream, ct);
+        return Convert.ToBase64String(stream.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 
     private IGoogleHttpClientFactory Factory => httpClientFactory ?? new HttpClientFactory();

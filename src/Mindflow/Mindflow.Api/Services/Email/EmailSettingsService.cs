@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
+using Google;
+using Google.Apis.Auth.OAuth2.Responses;
 using MailKit;
 using MailKit.Security;
 using Microsoft.EntityFrameworkCore;
@@ -25,7 +27,8 @@ public class EmailSettingsService(
     IEmailSettingsResolver resolver,
     IEmailDelivery delivery,
     IAiKeyProtector protector,
-    IConfiguration configuration) : IEmailSettingsService
+    IConfiguration configuration,
+    ILogger<EmailSettingsService> logger) : IEmailSettingsService
 {
     public async Task<EmailSettingsResponse> GetAsync(Guid userId, CancellationToken ct)
     {
@@ -88,6 +91,15 @@ public class EmailSettingsService(
                                               or ParseException or NotSupportedException)
         {
             throw new BadRequestException(exception.Message);
+        }
+        catch (GmailAuthorizationExpiredException)
+        {
+            throw new BadRequestException("Połączenie z Google wygasło. Połącz konto ponownie.");
+        }
+        catch (Exception exception) when (exception is GoogleApiException or TokenResponseException or HttpRequestException)
+        {
+            logger.LogWarning(exception, "Gmail test message of user {UserId} failed.", userId);
+            throw new BadRequestException("Nie udało się wysłać wiadomości przez Gmail.");
         }
     }
 
