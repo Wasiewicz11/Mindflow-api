@@ -67,7 +67,9 @@ public record UpdateTaskRecurrenceRequest(
     bool NotificationsEnabled,
     [Range(1, 10080)] int ReminderMinutesBefore,
     TimeOnly? NotificationWindowStart,
-    TimeOnly? NotificationWindowEnd);
+    TimeOnly? NotificationWindowEnd,
+    TimeOnly? ReminderTime = null,
+    IReadOnlyCollection<string>? ReminderChannels = null);
 
 public record TaskRecurrenceResponse(
     bool IsEnabled,
@@ -82,7 +84,9 @@ public record TaskRecurrenceResponse(
     bool NotificationsEnabled,
     int ReminderMinutesBefore,
     TimeOnly? NotificationWindowStart,
-    TimeOnly? NotificationWindowEnd);
+    TimeOnly? NotificationWindowEnd,
+    TimeOnly? ReminderTime,
+    IReadOnlyList<string> ReminderChannels);
 
 public record RecurringTaskPreviewResponse(
     Guid RecurringTaskId,

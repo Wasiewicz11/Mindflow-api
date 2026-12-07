@@ -71,9 +71,16 @@ public class TasksController(
         CancellationToken ct)
     {
         var userId = await currentUserService.GetCurrentUserIdAsync();
-        var updated = await recurrenceService.UpdateAsync(userId, id, request, ct);
-        if (updated is null) return NotFound();
-        return Ok(updated);
+        try
+        {
+            var updated = await recurrenceService.UpdateAsync(userId, id, request, ct);
+            if (updated is null) return NotFound();
+            return Ok(updated);
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new { error = exception.Message });
+        }
     }
 
     [HttpDelete("{id:guid}/recurrence")]
