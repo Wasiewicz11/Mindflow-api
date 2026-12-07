@@ -6,9 +6,12 @@ using Mindflow.Api.Services.Ai;
 
 namespace Mindflow.Api.Services.Email;
 
-public record EmailTarget(EmailOptions Smtp, string Recipient, bool OwnServer);
+/// <summary>Where one user's e-mail goes and which provider sends it.</summary>
+public abstract record EmailTarget(string Recipient);
 
-/// <summary>Picks the SMTP server and recipient for a user's e-mails: own settings first, then the global server.</summary>
+public sealed record SmtpEmailTarget(EmailOptions Smtp, string Recipient, bool OwnServer) : EmailTarget(Recipient);
+
+/// <summary>Picks the provider and recipient for a user's e-mails: own settings first, then the global server.</summary>
 public interface IEmailSettingsResolver
 {
     bool ServerConfigured { get; }
@@ -33,12 +36,12 @@ public class EmailSettingsResolver(
         if (own is not null && ToOptions(own) is { } ownSmtp)
         {
             var recipient = own.Recipient ?? await AccountEmailAsync(userId, ct);
-            return string.IsNullOrWhiteSpace(recipient) ? null : new EmailTarget(ownSmtp, recipient, true);
+            return string.IsNullOrWhiteSpace(recipient) ? null : new SmtpEmailTarget(ownSmtp, recipient, true);
         }
 
         if (EmailOptions.FromConfiguration(configuration) is not { } server) return null;
         var email = await AccountEmailAsync(userId, ct);
-        return string.IsNullOrWhiteSpace(email) ? null : new EmailTarget(server, email, false);
+        return string.IsNullOrWhiteSpace(email) ? null : new SmtpEmailTarget(server, email, false);
     }
 
     private Task<string?> AccountEmailAsync(Guid userId, CancellationToken ct) =>

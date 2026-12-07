@@ -23,7 +23,7 @@ public interface IEmailSettingsService
 public class EmailSettingsService(
     MindflowDbContext db,
     IEmailSettingsResolver resolver,
-    IEmailSender sender,
+    IEmailDelivery delivery,
     IAiKeyProtector protector) : IEmailSettingsService
 {
     public async Task<EmailSettingsResponse> GetAsync(Guid userId, CancellationToken ct)
@@ -79,7 +79,7 @@ public class EmailSettingsService(
 
         try
         {
-            await sender.SendAsync(target.Smtp, TestMessage(target.Recipient), ct);
+            await delivery.SendAsync(target, TestMessage(target.Recipient), ct);
         }
         catch (Exception exception) when (exception is CommandException or ProtocolException or AuthenticationException
                                               or ServiceNotConnectedException or ServiceNotAuthenticatedException
