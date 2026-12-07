@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Mindflow.Api.Models.Dtos;
 using Mindflow.Api.Services;
 using Mindflow.Api.Services.Email;
@@ -53,6 +54,7 @@ public class NotificationsController(
     }
 
     [HttpPost("email/test")]
+    [EnableRateLimiting(EmailRateLimits.TestPolicy)]
     public async Task<IActionResult> SendTestEmail(CancellationToken ct)
     {
         var userId = await currentUserService.GetCurrentUserIdAsync();

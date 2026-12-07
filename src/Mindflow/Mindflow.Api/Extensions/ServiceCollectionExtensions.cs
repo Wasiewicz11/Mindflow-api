@@ -294,7 +294,22 @@ public static class ServiceCollectionExtensions
                 });
             });
 
-            options.OnRejected = (context, _) =>
+            options.AddPolicy(EmailRateLimits.TestPolicy, context =>
+            {
+                var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+                var partitionKey = userId is null
+                    ? $"email-ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}"
+                    : $"email-user:{userId}";
+
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 5,
+                    Window = TimeSpan.FromMinutes(10),
+                    QueueLimit = 0
+                });
+            });
+
+                        options.OnRejected = (context, _) =>
             {
                 if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
                 {

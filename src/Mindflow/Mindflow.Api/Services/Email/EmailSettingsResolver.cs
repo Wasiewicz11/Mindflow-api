@@ -69,6 +69,7 @@ public class EmailSettingsResolver(
             }
         }
 
-        return new EmailOptions(settings.Host, settings.Port, settings.Username, password, settings.FromAddress, settings.UseSsl);
+        return new EmailOptions(settings.Host, settings.Port, settings.Username, password, settings.FromAddress, settings.UseSsl,
+            PublicHostsOnly: !configuration.GetValue<bool>("Email:AllowPrivateUserHosts"));
     }
 }

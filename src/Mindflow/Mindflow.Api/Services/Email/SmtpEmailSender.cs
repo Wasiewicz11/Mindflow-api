@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
@@ -24,7 +25,25 @@ public class SmtpEmailSender(TimeSpan? sendTimeout = null) : IEmailSender
             : options.Port == 465 ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls;
         try
         {
-            await client.ConnectAsync(options.Host, options.Port, security, timeout.Token);
+            if (options.PublicHostsOnly)
+            {
+                var address = await SmtpHostGuard.ResolvePublicAsync(options.Host, timeout.Token);
+                var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+                try
+                {
+                    await socket.ConnectAsync(address, options.Port, timeout.Token);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+                await client.ConnectAsync(socket, options.Host, options.Port, security, timeout.Token);
+            }
+            else
+            {
+                await client.ConnectAsync(options.Host, options.Port, security, timeout.Token);
+            }
             if (!string.IsNullOrWhiteSpace(options.User))
                 await client.AuthenticateAsync(options.User, options.Password ?? "", timeout.Token);
             await client.SendAsync(mime, timeout.Token);

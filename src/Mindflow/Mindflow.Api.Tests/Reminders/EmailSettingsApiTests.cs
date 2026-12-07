@@ -230,8 +230,26 @@ public class EmailSettingsApiTests(EmailSettingsApiFactory factory) : IClassFixt
         listener.Stop();
         await client.PutAsJsonAsync("/notifications/email", new { host = "127.0.0.1", port, useSsl = false, from = "me@own.test" });
 
-        var failed = await client.PostAsync("/notifications/email/test", null);
+        var refused = await client.PostAsync("/notifications/email/test", null);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("publiczny", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+
+        using var local = ClientFor(WithoutGlobalSmtp().WithWebHostBuilder(builder => builder.UseSetting("Email:AllowPrivateUserHosts", "true")), user.Id);
+        var failed = await local.PostAsync("/notifications/email/test", null);
         Assert.Equal(HttpStatusCode.BadRequest, failed.StatusCode);
-        Assert.False(string.IsNullOrWhiteSpace((await failed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()));
+        Assert.DoesNotContain("publiczny", (await failed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+    }
+
+    [LocalDatabaseFact]
+    public async Task Test_message_is_limited_per_user()
+    {
+        var user = await factory.CreateUserAsync();
+        var app = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<IEmailSender>(new RecordingSender())));
+        using var client = ClientFor(app, user.Id);
+
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/notifications/email/test", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostAsync("/notifications/email/test", null)).StatusCode);
     }
 }

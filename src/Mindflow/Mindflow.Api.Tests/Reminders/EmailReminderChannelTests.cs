@@ -134,7 +134,7 @@ public class EmailReminderChannelTests(MindflowApiFactory factory) : IClassFixtu
         Assert.True(await SendAsync(services, MessageFor(user.Id)));
 
         var (smtp, email) = Assert.Single(sender.Sent);
-        Assert.Equal(new EmailOptions("mail.own.test", 465, "me@own.test", "s3cret", "me@own.test", true), smtp);
+        Assert.Equal(new EmailOptions("mail.own.test", 465, "me@own.test", "s3cret", "me@own.test", true, PublicHostsOnly: true), smtp);
         Assert.Equal("inbox@own.test", email.To);
     }
 
