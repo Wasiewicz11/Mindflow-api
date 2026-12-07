@@ -95,7 +95,7 @@ public class EmailSettingsApiTests(EmailSettingsApiFactory factory) : IClassFixt
         var json = JsonDocument.Parse(await client.GetStringAsync("/notifications/email")).RootElement;
 
         Assert.Equal(
-            ["ownServer", "host", "port", "useSsl", "username", "hasPassword", "from", "recipient", "effectiveRecipient", "serverFallback"],
+            ["ownServer", "host", "port", "useSsl", "username", "hasPassword", "from", "recipient", "effectiveRecipient", "serverFallback", "gmailAvailable", "gmailAddress"],
             json.EnumerateObject().Select(p => p.Name).ToArray());
         Assert.Equal(JsonValueKind.Null, json.GetProperty("recipient").ValueKind);
         Assert.Equal(user.Email, json.GetProperty("effectiveRecipient").GetString());

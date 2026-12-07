@@ -83,6 +83,8 @@ public record TelegramStatusResponse(bool Configured, bool Connected, string? Us
 
 public record TelegramLinkResponse(string Url);
 
+public record GmailConnectResponse(string Url);
+
 public record EmailSettingsResponse(
     bool OwnServer,
     string? Host,
@@ -93,7 +95,9 @@ public record EmailSettingsResponse(
     string? From,
     string? Recipient,
     string? EffectiveRecipient,
-    bool ServerFallback);
+    bool ServerFallback,
+    bool GmailAvailable = false,
+    string? GmailAddress = null);
 
 public record UpdateEmailSettingsRequest(
     [Required, StringLength(255)] string Host,

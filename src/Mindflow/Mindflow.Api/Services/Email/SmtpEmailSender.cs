@@ -1,7 +1,6 @@
 using System.Net.Sockets;
 using MailKit.Net.Smtp;
 using MailKit.Security;
-using MimeKit;
 
 namespace Mindflow.Api.Services.Email;
 
@@ -11,11 +10,7 @@ public class SmtpEmailSender(TimeSpan? sendTimeout = null) : IEmailSender
 
     public async Task SendAsync(EmailOptions options, EmailMessage message, CancellationToken ct)
     {
-        var mime = new MimeMessage();
-        mime.From.Add(MailboxAddress.Parse(options.From));
-        mime.To.Add(MailboxAddress.Parse(message.To));
-        mime.Subject = message.Subject;
-        mime.Body = new BodyBuilder { HtmlBody = message.Html, TextBody = message.Text }.ToMessageBody();
+        var mime = message.ToMime(options.From);
 
         using var client = new SmtpClient { Timeout = 10_000 };
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);

@@ -9,9 +9,10 @@ namespace Mindflow.Api.Services.Reminders;
 
 public class EmailReminderChannel(
     MindflowDbContext db,
-    IEmailSender sender,
+    IEmailDelivery delivery,
     IEmailSettingsResolver resolver,
-    IConfiguration configuration) : IReminderChannel
+    IConfiguration configuration,
+    ILogger<EmailReminderChannel> logger) : IReminderChannel
 {
     private readonly HashSet<EmailOptions> unavailableServers = [];
 
@@ -30,19 +31,25 @@ public class EmailReminderChannel(
         if (!enabled) return false;
 
         var target = await resolver.ResolveAsync(message.UserId, ct);
-        if (target is null || unavailableServers.Contains(target.Smtp)) return false;
+        if (target is null || target is SmtpEmailTarget { Smtp: var server } && unavailableServers.Contains(server)) return false;
 
         try
         {
-            await sender.SendAsync(
-                target.Smtp,
+            await delivery.SendAsync(
+                target,
                 ReminderEmail.Build(message, ReminderLinks.ActionPageUrl(configuration, message.ActionToken), target.Recipient, $"{frontendUrl}/ustawienia"),
                 ct);
         }
-        catch (Exception exception) when (exception is TimeoutException or SmtpCommandException or SmtpProtocolException or ServiceNotConnectedException or SocketException or IOException)
+        catch (Exception exception) when (target is SmtpEmailTarget smtpTarget
+                                          && exception is TimeoutException or SmtpCommandException or SmtpProtocolException or ServiceNotConnectedException or SocketException or IOException)
         {
-            unavailableServers.Add(target.Smtp);
+            unavailableServers.Add(smtpTarget.Smtp);
             throw;
+        }
+        catch (GmailAuthorizationExpiredException)
+        {
+            logger.LogWarning("Gmail connection of user {UserId} expired; reminder e-mail for task {TaskId} was not sent.", message.UserId, message.TaskId);
+            return false;
         }
 
         return true;

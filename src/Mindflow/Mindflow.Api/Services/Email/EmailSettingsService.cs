@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
+using Google;
+using Google.Apis.Auth.OAuth2.Responses;
 using MailKit;
 using MailKit.Security;
 using Microsoft.EntityFrameworkCore;
@@ -23,8 +25,10 @@ public interface IEmailSettingsService
 public class EmailSettingsService(
     MindflowDbContext db,
     IEmailSettingsResolver resolver,
-    IEmailSender sender,
-    IAiKeyProtector protector) : IEmailSettingsService
+    IEmailDelivery delivery,
+    IAiKeyProtector protector,
+    IConfiguration configuration,
+    ILogger<EmailSettingsService> logger) : IEmailSettingsService
 {
     public async Task<EmailSettingsResponse> GetAsync(Guid userId, CancellationToken ct)
     {
@@ -79,7 +83,7 @@ public class EmailSettingsService(
 
         try
         {
-            await sender.SendAsync(target.Smtp, TestMessage(target.Recipient), ct);
+            await delivery.SendAsync(target, TestMessage(target.Recipient), ct);
         }
         catch (Exception exception) when (exception is CommandException or ProtocolException or AuthenticationException
                                               or ServiceNotConnectedException or ServiceNotAuthenticatedException
@@ -87,6 +91,15 @@ public class EmailSettingsService(
                                               or ParseException or NotSupportedException)
         {
             throw new BadRequestException(exception.Message);
+        }
+        catch (GmailAuthorizationExpiredException)
+        {
+            throw new BadRequestException("Połączenie z Google wygasło. Połącz konto ponownie.");
+        }
+        catch (Exception exception) when (exception is GoogleApiException or TokenResponseException or HttpRequestException)
+        {
+            logger.LogWarning(exception, "Gmail test message of user {UserId} failed.", userId);
+            throw new BadRequestException("Nie udało się wysłać wiadomości przez Gmail.");
         }
     }
 
@@ -96,9 +109,14 @@ public class EmailSettingsService(
             .Where(user => user.Id == userId)
             .Select(user => (string?)user.Email)
             .SingleOrDefaultAsync(ct);
+        var gmailAvailable = GmailOptions.IsAvailable(configuration);
+        var gmailAddress = await db.GmailConnections.AsNoTracking()
+            .Where(connection => connection.UserId == userId)
+            .Select(connection => connection.Email)
+            .SingleOrDefaultAsync(ct);
 
         return settings is null
-            ? new EmailSettingsResponse(false, null, null, null, null, false, null, null, accountEmail, resolver.ServerConfigured)
+            ? new EmailSettingsResponse(false, null, null, null, null, false, null, null, accountEmail, resolver.ServerConfigured, gmailAvailable, gmailAddress)
             : new EmailSettingsResponse(
                 true,
                 settings.Host,
@@ -109,7 +127,9 @@ public class EmailSettingsService(
                 settings.FromAddress,
                 settings.Recipient,
                 settings.Recipient ?? accountEmail,
-                resolver.ServerConfigured);
+                resolver.ServerConfigured,
+                gmailAvailable,
+                gmailAddress);
     }
 
     private static string? ParseAddress(string? value, string error)
