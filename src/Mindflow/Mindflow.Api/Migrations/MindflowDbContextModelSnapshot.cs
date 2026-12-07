@@ -508,6 +508,37 @@ namespace Mindflow.Api.Migrations
                     b.ToTable("email_settings", (string)null);
                 });
 
+            modelBuilder.Entity("Mindflow.Api.Models.GmailConnection", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset>("ConnectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("connected_at");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("email");
+
+                    b.Property<string>("RefreshTokenEncrypted")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("refresh_token_encrypted");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("UserId")
+                        .HasName("pk_gmail_connections");
+
+                    b.ToTable("gmail_connections", (string)null);
+                });
+
             modelBuilder.Entity("Mindflow.Api.Models.GoalDay", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2632,6 +2663,16 @@ namespace Mindflow.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_email_settings_users_user_id");
+                });
+
+            modelBuilder.Entity("Mindflow.Api.Models.GmailConnection", b =>
+                {
+                    b.HasOne("Mindflow.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_gmail_connections_users_user_id");
                 });
 
             modelBuilder.Entity("Mindflow.Api.Models.GoalDay", b =>
